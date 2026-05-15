@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -457,8 +458,8 @@ class ScreenRenderTest {
                 )
             }
         }
-        composeTestRule.onNodeWithText("Encrypt Passphrase").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Encrypt").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Encrypt for NFC").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Encrypt with your Nostr key").assertIsDisplayed()
     }
 
     @Test
@@ -471,13 +472,12 @@ class ScreenRenderTest {
                 )
             }
         }
-        composeTestRule.onNodeWithText("Passphrase").performClick()
-        composeTestRule.onNodeWithText("Passphrase")
+        composeTestRule.onNodeWithContentDescription("Passphrase")
             .performTextInput("test passphrase")
-        composeTestRule.onNodeWithText("Encrypt").performClick()
+        composeTestRule.onNodeWithText("Encrypt with your Nostr key").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("fakeCipherText?iv=fakeIv").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Copy to Clipboard").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Copy").assertIsDisplayed()
     }
 
     @Test

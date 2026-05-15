@@ -1,0 +1,126 @@
+package com.remotesigner.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import com.remotesigner.ui.theme.SatoshiSignerTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
+
+/**
+ * Parameterised over `darkTheme` so light-only or dark-only regressions on the
+ * redesigned Encrypt-for-NFC screen surface in CI. Mirrors the
+ * `PrimitivesTest` style introduced in SIG-2.
+ */
+@RunWith(Parameterized::class)
+class EncryptPassphraseScreenTest(private val darkTheme: Boolean) {
+
+    companion object {
+        @JvmStatic
+        @Parameterized.Parameters(name = "darkTheme={0}")
+        fun modes(): List<Array<Any>> = listOf(arrayOf(true), arrayOf(false))
+    }
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private fun setThemedContent(content: @Composable () -> Unit) {
+        composeTestRule.setContent {
+            SatoshiSignerTheme(darkTheme = darkTheme) { content() }
+        }
+    }
+
+    @Test
+    fun empty_rendersHeaderWarningEyebrowAndDisabledCta() {
+        setThemedContent {
+            EncryptPassphraseScreen(onEncrypt = { it }, onBack = {})
+        }
+        composeTestRule.onNodeWithText("Encrypt for NFC").assertIsDisplayed()
+        composeTestRule
+            .onNodeWithText("Don't rely on NFC tags as your only backup.", substring = true)
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText("PASSPHRASE").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Show").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Encrypt with your Nostr key").assertIsNotEnabled()
+    }
+
+    @Test
+    fun ciphertext_resultCardShowsCharsCopyAndFooterHint() {
+        setThemedContent {
+            EncryptPassphraseScreen(
+                onEncrypt = { "FAKE_CIPHER_BASE64?iv=AAA" },
+                onBack = {},
+            )
+        }
+        composeTestRule.onNodeWithContentDescription("Passphrase")
+            .performTextInput("hunter2")
+        composeTestRule.onNodeWithText("Encrypt with your Nostr key")
+            .assertIsEnabled()
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("FAKE_CIPHER_BASE64?iv=AAA").assertIsDisplayed()
+        // Eyebrow renders uppercase; ciphertext is 25 chars.
+        composeTestRule.onNodeWithText("CIPHERTEXT · 25 CHARS").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Copy").assertIsDisplayed()
+        composeTestRule
+            .onNodeWithText("Only this phone's Nostr key can decrypt this.", substring = true)
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun showHideToggle_revealsPlaintext() {
+        setThemedContent {
+            EncryptPassphraseScreen(onEncrypt = { it }, onBack = {})
+        }
+        composeTestRule.onNodeWithContentDescription("Passphrase")
+            .performTextInput("plain-secret")
+        // While hidden, the typed plaintext is not displayed (masked dots).
+        composeTestRule.onNodeWithContentDescription("Show passphrase").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("plain-secret").assertIsDisplayed()
+        // Toggle flips label + content description.
+        composeTestRule.onNodeWithContentDescription("Hide passphrase").assertIsDisplayed()
+    }
+
+    @Test
+    fun back_dispatchesOnBack() {
+        var backs = 0
+        setThemedContent {
+            EncryptPassphraseScreen(onEncrypt = { it }, onBack = { backs++ })
+        }
+        composeTestRule.onNodeWithContentDescription("Back").performClick()
+        assertEquals(1, backs)
+    }
+
+    @Test
+    fun typingAfterEncrypt_clearsResultCard() {
+        setThemedContent {
+            EncryptPassphraseScreen(
+                onEncrypt = { "FAKE_CIPHER" },
+                onBack = {},
+            )
+        }
+        composeTestRule.onNodeWithContentDescription("Passphrase")
+            .performTextInput("hunter2")
+        composeTestRule.onNodeWithText("Encrypt with your Nostr key").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("FAKE_CIPHER").assertIsDisplayed()
+
+        // Typing more invalidates the prior result (passphrase no longer matches the ciphertext).
+        composeTestRule.onNodeWithContentDescription("Passphrase").performTextInput("x")
+        composeTestRule.waitForIdle()
+        composeTestRule.onAllNodesWithText("FAKE_CIPHER").assertCountEquals(0)
+    }
+}
