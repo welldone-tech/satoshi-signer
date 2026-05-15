@@ -518,21 +518,85 @@ class ScreenRenderTest {
     }
 
     @Test
-    fun resultScreen_broadcastFailed_reEnablesPrimaryAction() {
+    fun resultScreen_broadcastFailed_surfacesFullReasonAndAllowsRetry() {
         val failed = TestFixtures.resultSignedMainnet.copy(
             broadcastStatus = "Broadcast failed: connection refused",
         )
+        var broadcastCalls = 0
         composeTestRule.setContent {
             SatoshiSignerTheme {
                 ResultScreen(
                     state = failed,
+                    onBroadcast = { broadcastCalls++ },
+                    onExportPsbt = {},
+                    onHome = {},
+                )
+            }
+        }
+        // Status row shows the generic label.
+        composeTestRule.onNodeWithText("Broadcast failed").assertIsDisplayed()
+        // Error banner surfaces the full reason so the user knows whether
+        // to retry or fix something — codex review SIG-6 round 1.
+        composeTestRule.onNodeWithText(
+            "Broadcast failed: connection refused",
+            substring = true,
+        ).assertIsDisplayed()
+        // Retry must be re-enabled — clicking the primary action fires onBroadcast.
+        composeTestRule.onNodeWithText("Broadcast to Bitcoin network").performClick()
+        composeTestRule.waitForIdle()
+        org.junit.Assert.assertEquals(1, broadcastCalls)
+    }
+
+    @Test
+    fun resultScreen_broadcasting_disablesPrimaryAction() {
+        val inFlight = TestFixtures.resultSignedMainnet.copy(
+            broadcastStatus = "Broadcasting...",
+        )
+        var broadcastCalls = 0
+        composeTestRule.setContent {
+            SatoshiSignerTheme {
+                ResultScreen(
+                    state = inFlight,
+                    onBroadcast = { broadcastCalls++ },
+                    onExportPsbt = {},
+                    onHome = {},
+                )
+            }
+        }
+        composeTestRule.onNodeWithText("Broadcast to Bitcoin network").performClick()
+        composeTestRule.waitForIdle()
+        org.junit.Assert.assertEquals(
+            "Broadcast button must be disabled while a broadcast is in flight",
+            0, broadcastCalls,
+        )
+    }
+
+    @Test
+    fun resultScreen_explicitTestnetVariant_stillShowsThreeBroadcastButtons() {
+        // Regression: inbox-reopened or future-parser values like "testnet4"
+        // / "signet" must not slip past the testnet detector and offer a
+        // mainnet-labelled "Broadcast to Bitcoin network" CTA.
+        val explicit = AppState.Result(
+            isComplete = true,
+            txid = null,
+            rawHex = "0200000001deadbeef",
+            network = "signet",
+            amountSats = 5_000_000L,
+            feeSats = 2_100L,
+        )
+        composeTestRule.setContent {
+            SatoshiSignerTheme {
+                ResultScreen(
+                    state = explicit,
                     onBroadcast = {},
                     onExportPsbt = {},
                     onHome = {},
                 )
             }
         }
-        composeTestRule.onNodeWithText("Broadcast to Bitcoin network").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Broadcast failed").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Broadcast to Testnet4").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Broadcast to Testnet3").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Broadcast to Signet").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Broadcast to Bitcoin network").assertDoesNotExist()
     }
 }

@@ -125,7 +125,13 @@ fun ResultScreen(
 
             DetailsCard(state = state, stage = stage)
 
-            state.errorMessage?.let { ErrorBanner(message = it) }
+            // Surface the full failure reason — `broadcastStatus` carries the
+            // network-level message (e.g. "Broadcast failed: connection
+            // refused") which the Status row truncates to a generic label.
+            // Users need the detail to know whether to retry or fix something.
+            val bannerMessage = state.errorMessage
+                ?: state.broadcastStatus?.takeIf { it.contains("failed", ignoreCase = true) }
+            bannerMessage?.let { ErrorBanner(message = it) }
 
             ActionButtons(
                 state = state,
@@ -312,7 +318,7 @@ private fun ActionButtons(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (stage) {
             ResultStage.SingleSigSigned -> {
-                if (state.network == "test") {
+                if (!isMainnet(state.network)) {
                     AppButton(
                         text = "Broadcast to Testnet4",
                         variant = AppButtonVariant.Primary,
