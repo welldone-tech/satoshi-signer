@@ -52,6 +52,7 @@ class ContactsScreenTest {
         onAddContact: (String, String?, String?) -> Unit = { _, _, _ -> },
         onUpdateContact: (Long, String, String?) -> Unit = { _, _, _ -> },
         onAddFingerprint: (Long, String) -> Unit = { _, _ -> },
+        onDeleteFingerprint: (Long) -> Unit = {},
         onDeleteContact: (Long) -> Unit = {},
         onBack: () -> Unit = {},
     ) {
@@ -63,6 +64,7 @@ class ContactsScreenTest {
                     onAddContact = onAddContact,
                     onUpdateContact = onUpdateContact,
                     onAddFingerprint = onAddFingerprint,
+                    onDeleteFingerprint = onDeleteFingerprint,
                     onDeleteContact = onDeleteContact,
                 )
             }
@@ -144,6 +146,15 @@ class ContactsScreenTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Add cosigner").assertIsNotEnabled()
         composeTestRule.onNodeWithTag(CONTACT_FIELD_NAME_TAG).performTextInput("Alice")
+        composeTestRule.onNodeWithText("Add cosigner").assertIsNotEnabled()
+    }
+
+    @Test
+    fun addSheet_saveDisabledWhenNpubFilledButNameEmpty() {
+        renderScreen(contacts = emptyList())
+        composeTestRule.onNodeWithTag(CONTACT_HEADER_ADD_TAG).performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag(CONTACT_FIELD_NPUB_TAG).performTextInput("npub1abc")
         composeTestRule.onNodeWithText("Add cosigner").assertIsNotEnabled()
     }
 
@@ -259,29 +270,34 @@ class ContactsScreenTest {
     }
 
     @Test
-    fun editSheet_changingFingerprintAddsNewOne() {
+    fun editSheet_changingFingerprintReplacesFirstOne() {
         var addedContactId = 0L
         var addedFingerprint = ""
+        var deletedFingerprintId = 0L
         renderScreen(
             onAddFingerprint = { id, fp ->
                 addedContactId = id
                 addedFingerprint = fp
             },
+            onDeleteFingerprint = { id -> deletedFingerprintId = id },
         )
         composeTestRule.onNodeWithTag("${CONTACT_CARD_TAG_PREFIX}1").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag(CONTACT_FIELD_FP_TAG).performTextReplacement("deadbeef")
         composeTestRule.onNodeWithText("Save").performClick()
         composeTestRule.waitForIdle()
+        assertEquals(10L, deletedFingerprintId)
         assertEquals(1L, addedContactId)
         assertEquals("deadbeef", addedFingerprint)
     }
 
     @Test
-    fun editSheet_unchangedFingerprint_doesNotCallOnAddFingerprint() {
+    fun editSheet_unchangedFingerprint_doesNotMutateFingerprints() {
         var addCalled = false
+        var deleteCalled = false
         renderScreen(
             onAddFingerprint = { _, _ -> addCalled = true },
+            onDeleteFingerprint = { _ -> deleteCalled = true },
         )
         composeTestRule.onNodeWithTag("${CONTACT_CARD_TAG_PREFIX}1").performClick()
         composeTestRule.waitForIdle()
@@ -290,6 +306,20 @@ class ContactsScreenTest {
         composeTestRule.onNodeWithText("Save").performClick()
         composeTestRule.waitForIdle()
         assertTrue("onAddFingerprint should not be called when fp unchanged", !addCalled)
+        assertTrue("onDeleteFingerprint should not be called when fp unchanged", !deleteCalled)
+    }
+
+    @Test
+    fun editSheet_savedWithUnchangedNameAndNpub_skipsUpdate() {
+        var updateCalled = false
+        renderScreen(
+            onUpdateContact = { _, _, _ -> updateCalled = true },
+        )
+        composeTestRule.onNodeWithTag("${CONTACT_CARD_TAG_PREFIX}1").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Save").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue("onUpdateContact should be skipped when nothing changed", !updateCalled)
     }
 
     @Test
@@ -316,6 +346,7 @@ class ContactsScreenTest {
                     onAddContact = { _, _, _ -> },
                     onUpdateContact = { _, _, _ -> },
                     onAddFingerprint = { _, _ -> },
+                    onDeleteFingerprint = {},
                     onDeleteContact = {},
                 )
             }

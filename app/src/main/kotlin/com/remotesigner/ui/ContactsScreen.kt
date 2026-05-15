@@ -16,11 +16,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -74,6 +72,7 @@ fun ContactsScreen(
     onAddContact: (label: String, npub: String?, fingerprint: String?) -> Unit,
     onUpdateContact: (contactId: Long, label: String, npub: String?) -> Unit,
     onAddFingerprint: (contactId: Long, fingerprint: String) -> Unit,
+    onDeleteFingerprint: (fingerprintId: Long) -> Unit,
     onDeleteContact: (contactId: Long) -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -81,6 +80,10 @@ fun ContactsScreen(
     val typography = LocalVaultTypography.current
 
     var sheet by remember { mutableStateOf<SheetTarget?>(null) }
+    // Keep the body rendered through the slide-out animation by latching the
+    // last non-null target until the sheet finishes dismissing.
+    val lastTarget = remember { mutableStateOf<SheetTarget?>(null) }
+    if (sheet != null) lastTarget.value = sheet
 
     Box(modifier = Modifier.fillMaxSize().background(colors.bg)) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -124,30 +127,33 @@ fun ContactsScreen(
             visible = sheet != null,
             onDismiss = { sheet = null },
         ) {
-            val target = sheet
-            if (target != null) {
+            val body = lastTarget.value
+            if (body != null) {
                 ContactSheetBody(
-                    target = target,
+                    target = body,
                     onSave = { label, npub, fingerprint ->
-                        when (target) {
+                        when (body) {
                             is SheetTarget.Add -> onAddContact(label, npub, fingerprint)
                             is SheetTarget.Edit -> {
-                                val contactId = target.contact.contact.id
-                                onUpdateContact(contactId, label, npub)
-                                val first = target.contact.fingerprints.firstOrNull()?.fingerprint
-                                val newFp = fingerprint?.let { FingerprintValidator.normalize(it) }
-                                if (newFp != null && newFp != first &&
-                                    target.contact.fingerprints.none { it.fingerprint == newFp }
-                                ) {
-                                    onAddFingerprint(contactId, newFp)
+                                val contactId = body.contact.contact.id
+                                val originalLabel = body.contact.contact.label
+                                val originalNpub = body.contact.contact.npub
+                                if (label != originalLabel || npub != originalNpub) {
+                                    onUpdateContact(contactId, label, npub)
                                 }
+                                applyFingerprintEdit(
+                                    contact = body.contact,
+                                    newFingerprintRaw = fingerprint,
+                                    onAddFingerprint = onAddFingerprint,
+                                    onDeleteFingerprint = onDeleteFingerprint,
+                                )
                             }
                         }
                         sheet = null
                     },
                     onRemove = {
-                        if (target is SheetTarget.Edit) {
-                            onDeleteContact(target.contact.contact.id)
+                        if (body is SheetTarget.Edit) {
+                            onDeleteContact(body.contact.contact.id)
                             sheet = null
                         }
                     },
@@ -156,6 +162,29 @@ fun ContactsScreen(
             }
         }
     }
+}
+
+/**
+ * Replace-the-first semantics: if the user changes the master fingerprint
+ * field in the edit sheet to a different valid value, the prior first
+ * fingerprint is deleted and the new one is added. Empty/unchanged field =
+ * no fingerprint mutation. Additional fingerprints (rare — pre-redesign
+ * data) are preserved so power-user records aren't silently truncated.
+ */
+private fun applyFingerprintEdit(
+    contact: ContactWithFingerprints,
+    newFingerprintRaw: String?,
+    onAddFingerprint: (Long, String) -> Unit,
+    onDeleteFingerprint: (Long) -> Unit,
+) {
+    val contactId = contact.contact.id
+    val first = contact.fingerprints.firstOrNull()
+    val normalized = newFingerprintRaw?.let { FingerprintValidator.normalize(it) }
+    if (normalized == null) return
+    if (normalized == first?.fingerprint) return
+    if (contact.fingerprints.any { it.fingerprint == normalized }) return
+    if (first != null) onDeleteFingerprint(first.id)
+    onAddFingerprint(contactId, normalized)
 }
 
 @Composable
@@ -235,30 +264,20 @@ private fun Monogram(label: String) {
     val typography = LocalVaultTypography.current
     val shapes = LocalVaultShapes.current
     val initials = initialsOf(label)
-    Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(shapes.small)
-                .border(1.dp, colors.lineStrong, shapes.small)
-                .background(colors.surfaceElev),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = initials,
-                style = typography.mono.copy(color = colors.text),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 2.dp, y = 2.dp)
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(colors.surface)
-                .padding(2.dp)
-                .clip(CircleShape)
-                .background(colors.textMute),
+    // No presence dot until real presence tracking exists. Always-offline
+    // would read as "all cosigners are offline" rather than "we don't track
+    // this yet", which is worse than no indicator at all.
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .clip(shapes.small)
+            .border(1.dp, colors.lineStrong, shapes.small)
+            .background(colors.surfaceElev),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = initials,
+            style = typography.mono.copy(color = colors.text),
         )
     }
 }
@@ -383,6 +402,7 @@ private fun ContactSheetBody(
             value = name,
             onValueChange = { if (it.length <= MAX_LABEL_LENGTH) name = it },
             mono = false,
+            capitalization = KeyboardCapitalization.Words,
             testTagValue = CONTACT_FIELD_NAME_TAG,
             placeholder = "Alice",
         )
@@ -444,6 +464,7 @@ private fun VaultField(
     testTagValue: String,
     placeholder: String,
     error: Boolean = false,
+    capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
 ) {
     val colors = LocalVaultColors.current
     val typography = LocalVaultTypography.current
@@ -470,7 +491,7 @@ private fun VaultField(
                     singleLine = true,
                     textStyle = textStyle,
                     cursorBrush = SolidColor(colors.accent),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
+                    keyboardOptions = KeyboardOptions(capitalization = capitalization),
                     modifier = Modifier.fillMaxWidth().testTag(testTagValue),
                     decorationBox = { inner ->
                         if (value.isEmpty()) {

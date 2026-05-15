@@ -23,6 +23,11 @@ class ContactRepository(private val contactDao: ContactDao) {
         }
     }
 
+    // Returns null when the label is blank/too long; the UI gates this via
+    // saveEnabled before calling. A non-null but malformed `fingerprint` is
+    // silently dropped (contact is still created), again guarded upstream by
+    // the sheet's fingerprintInvalid check — callers needing strict error
+    // propagation should validate before this point.
     suspend fun addContact(label: String, npub: String?, fingerprint: String?): Long? {
         val trimmedLabel = label.trim()
         if (trimmedLabel.isEmpty() || trimmedLabel.length > MAX_LABEL_LENGTH) return null
