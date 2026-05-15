@@ -281,6 +281,14 @@ private fun FingerprintChipRow(
     val colors = LocalVaultColors.current
     val typography = LocalVaultTypography.current
     val shapes = LocalVaultShapes.current
+    val hasNpub = !npub.isNullOrBlank()
+    if (fingerprints.isEmpty() && !hasNpub) {
+        Text(
+            text = "No fingerprint",
+            style = typography.monoSmall.copy(color = colors.textMute),
+        )
+        return
+    }
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -296,10 +304,10 @@ private fun FingerprintChipRow(
                 Text(text = fp, style = typography.monoSmall.copy(color = colors.textDim))
             }
         }
-        if (!npub.isNullOrBlank()) {
+        if (hasNpub) {
             Box(modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)) {
                 Text(
-                    text = truncateNpub(npub),
+                    text = truncateNpub(npub!!),
                     style = typography.monoSmall.copy(color = colors.textMute),
                 )
             }
@@ -347,9 +355,15 @@ private fun ContactSheetBody(
     val isNew = target is SheetTarget.Add
     val existing = (target as? SheetTarget.Edit)?.contact
 
-    var name by remember(target) { mutableStateOf(existing?.contact?.label ?: "") }
-    var npub by remember(target) { mutableStateOf(existing?.contact?.npub ?: "") }
-    var fingerprint by remember(target) {
+    // Key on a stable identity (add vs contact id) so Room re-enrichment of
+    // the captured contact instance doesn't reset the user's in-progress edits.
+    val sheetKey: Any = when (target) {
+        is SheetTarget.Add -> "add"
+        is SheetTarget.Edit -> "edit-${target.contact.contact.id}"
+    }
+    var name by remember(sheetKey) { mutableStateOf(existing?.contact?.label ?: "") }
+    var npub by remember(sheetKey) { mutableStateOf(existing?.contact?.npub ?: "") }
+    var fingerprint by remember(sheetKey) {
         mutableStateOf(existing?.fingerprints?.firstOrNull()?.fingerprint ?: "")
     }
     val saveEnabled = name.trim().isNotEmpty() && npub.trim().isNotEmpty()
