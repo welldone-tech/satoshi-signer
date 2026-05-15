@@ -385,6 +385,13 @@ class SignerViewModel(
         }
     }
 
+    fun addContact(label: String, npub: String?, fingerprint: String?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            contactRepository.addContact(label, npub, fingerprint)
+            reEnrichSigners()
+        }
+    }
+
     fun updateContact(contactId: Long, newLabel: String, npub: String?) {
         viewModelScope.launch(Dispatchers.IO) {
             contactRepository.updateContact(contactId, newLabel, npub)

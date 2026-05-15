@@ -1,13 +1,11 @@
 package com.remotesigner
 
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -15,9 +13,15 @@ import androidx.compose.ui.test.performTextReplacement
 import com.remotesigner.data.Contact
 import com.remotesigner.data.ContactFingerprint
 import com.remotesigner.data.ContactWithFingerprints
+import com.remotesigner.ui.CONTACT_CARD_TAG_PREFIX
+import com.remotesigner.ui.CONTACT_FIELD_FP_TAG
+import com.remotesigner.ui.CONTACT_FIELD_NAME_TAG
+import com.remotesigner.ui.CONTACT_FIELD_NPUB_TAG
+import com.remotesigner.ui.CONTACT_HEADER_ADD_TAG
 import com.remotesigner.ui.ContactsScreen
 import com.remotesigner.ui.theme.SatoshiSignerTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -29,13 +33,13 @@ class ContactsScreenTest {
 
     private val sampleContacts = listOf(
         ContactWithFingerprints(
-            contact = Contact(id = 1, label = "Alice", npub = "npub1abc123"),
+            contact = Contact(id = 1, label = "Alice", npub = "npub1ylxh7nnk2k3g4a5sr67trfqgpslu2fn3d8slvk4ycmdh0qqy7e"),
             fingerprints = listOf(
                 ContactFingerprint(id = 10, contactId = 1, fingerprint = "a1b2c3d4"),
             ),
         ),
         ContactWithFingerprints(
-            contact = Contact(id = 2, label = "Bob", npub = null),
+            contact = Contact(id = 2, label = "Bob Jones", npub = null),
             fingerprints = listOf(
                 ContactFingerprint(id = 20, contactId = 2, fingerprint = "e5f6a7b8"),
                 ContactFingerprint(id = 21, contactId = 2, fingerprint = "11223344"),
@@ -43,528 +47,284 @@ class ContactsScreenTest {
         ),
     )
 
-    // --- Empty state ---
-
-    @Test
-    fun emptyContacts_showsEmptyMessage() {
+    private fun renderScreen(
+        contacts: List<ContactWithFingerprints> = sampleContacts,
+        onAddContact: (String, String?, String?) -> Unit = { _, _, _ -> },
+        onUpdateContact: (Long, String, String?) -> Unit = { _, _, _ -> },
+        onAddFingerprint: (Long, String) -> Unit = { _, _ -> },
+        onDeleteContact: (Long) -> Unit = {},
+        onBack: () -> Unit = {},
+    ) {
         composeTestRule.setContent {
             SatoshiSignerTheme {
                 ContactsScreen(
-                    contacts = emptyList(),
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = {},
+                    contacts = contacts,
+                    onBack = onBack,
+                    onAddContact = onAddContact,
+                    onUpdateContact = onUpdateContact,
+                    onAddFingerprint = onAddFingerprint,
+                    onDeleteContact = onDeleteContact,
                 )
             }
         }
-        composeTestRule.onNodeWithText("No contacts yet.\nTap + to add one.").assertIsDisplayed()
     }
 
+    // --- Header & framing ---
+
     @Test
-    fun emptyContacts_showsTitle() {
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = emptyList(),
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
+    fun headerAndIntro_alwaysVisible() {
+        renderScreen(contacts = emptyList())
         composeTestRule.onNodeWithText("Contacts").assertIsDisplayed()
+        composeTestRule.onNodeWithText(
+            "Cosigners you trust. Matched against PSBT fingerprints to show who's already signed.",
+        ).assertIsDisplayed()
+        composeTestRule.onNodeWithText("SIGNERS · 0").assertIsDisplayed()
     }
 
-    // --- Contact list rendering ---
+    @Test
+    fun infoCard_visibleInBothEmptyAndPopulated() {
+        renderScreen(contacts = emptyList())
+        composeTestRule.onNodeWithText("HOW MATCHING WORKS").assertIsDisplayed()
+    }
 
     @Test
-    fun contactsList_displaysContactLabels() {
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = sampleContacts,
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
+    fun headerPlusButton_visible() {
+        renderScreen(contacts = emptyList())
+        composeTestRule.onNodeWithTag(CONTACT_HEADER_ADD_TAG).assertIsDisplayed()
+    }
+
+    // --- Contact card rendering ---
+
+    @Test
+    fun populatedList_rendersBothContacts() {
+        renderScreen()
         composeTestRule.onNodeWithText("Alice").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Bob").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Bob Jones").assertIsDisplayed()
+        composeTestRule.onNodeWithText("SIGNERS · 2").assertIsDisplayed()
     }
 
     @Test
-    fun contactsList_displaysFingerprints() {
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = sampleContacts,
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
+    fun contactCard_showsFingerprintChips() {
+        renderScreen()
         composeTestRule.onNodeWithText("a1b2c3d4").assertIsDisplayed()
-        // Bob has two fingerprints shown as comma-separated
-        composeTestRule.onNodeWithText("e5f6a7b8, 11223344").assertIsDisplayed()
+        composeTestRule.onNodeWithText("e5f6a7b8").assertIsDisplayed()
+        composeTestRule.onNodeWithText("11223344").assertIsDisplayed()
     }
 
     @Test
-    fun contactsList_displaysNpub() {
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = sampleContacts,
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
-        composeTestRule.onNodeWithText("npub: npub1abc123").assertIsDisplayed()
-        // Bob has no npub — shows em dash
-        composeTestRule.onNodeWithText("npub: \u2014").assertIsDisplayed()
+    fun contactCard_showsTruncatedNpub() {
+        renderScreen()
+        // 63-char npub gets head=12 + … + tail=4 = "npub1ylxh7nn…qy7e"
+        composeTestRule.onNodeWithText("npub1ylxh7nn…qy7e").assertIsDisplayed()
     }
 
-    @Test
-    fun contactsList_showsDeleteButtonOnEachCard() {
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = sampleContacts,
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
-        composeTestRule.onAllNodesWithText("Delete").assertCountEquals(2)
-    }
-
-    // --- Add contact dialog ---
+    // --- Add sheet ---
 
     @Test
-    fun fabOpensAddDialog() {
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = emptyList(),
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
-        composeTestRule.onNodeWithText("+").performClick()
+    fun headerPlus_opensAddSheet() {
+        renderScreen(contacts = emptyList())
+        composeTestRule.onNodeWithTag(CONTACT_HEADER_ADD_TAG).performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Add Contact").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Name").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Fingerprint (8 hex chars)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("ADD COSIGNER").assertIsDisplayed()
+        composeTestRule.onNodeWithText("New signer contact").assertIsDisplayed()
     }
 
     @Test
-    fun addDialog_saveDisabledWhenEmpty() {
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = emptyList(),
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
-        composeTestRule.onNodeWithText("+").performClick()
+    fun footerAddButton_opensAddSheet() {
+        renderScreen(contacts = emptyList())
+        composeTestRule.onNodeWithText("Add a cosigner").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Save").assertIsNotEnabled()
+        composeTestRule.onNodeWithText("ADD COSIGNER").assertIsDisplayed()
     }
 
     @Test
-    fun addDialog_saveDisabledWithInvalidFingerprint() {
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = emptyList(),
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
-        composeTestRule.onNodeWithText("+").performClick()
+    fun addSheet_saveDisabledWhenNameOrNpubMissing() {
+        renderScreen(contacts = emptyList())
+        composeTestRule.onNodeWithTag(CONTACT_HEADER_ADD_TAG).performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Name").performTextInput("Alice")
-        composeTestRule.onNodeWithText("Fingerprint (8 hex chars)").performTextInput("xyz")
-        composeTestRule.onNodeWithText("Save").assertIsNotEnabled()
+        composeTestRule.onNodeWithText("Add cosigner").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag(CONTACT_FIELD_NAME_TAG).performTextInput("Alice")
+        composeTestRule.onNodeWithText("Add cosigner").assertIsNotEnabled()
     }
 
     @Test
-    fun addDialog_saveEnabledWithValidInputs() {
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = emptyList(),
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
-        composeTestRule.onNodeWithText("+").performClick()
+    fun addSheet_saveEnabledWhenNameAndNpubFilled() {
+        renderScreen(contacts = emptyList())
+        composeTestRule.onNodeWithTag(CONTACT_HEADER_ADD_TAG).performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Name").performTextInput("Alice")
-        composeTestRule.onNodeWithText("Fingerprint (8 hex chars)").performTextInput("a1b2c3d4")
-        composeTestRule.onNodeWithText("Save").assertIsEnabled()
+        composeTestRule.onNodeWithTag(CONTACT_FIELD_NAME_TAG).performTextInput("Alice")
+        composeTestRule.onNodeWithTag(CONTACT_FIELD_NPUB_TAG).performTextInput("npub1abc")
+        composeTestRule.onNodeWithText("Add cosigner").assertIsEnabled()
     }
 
     @Test
-    fun addDialog_callsOnAddContactWithCorrectValues() {
+    fun addSheet_saveDisabledWithInvalidFingerprint() {
+        renderScreen(contacts = emptyList())
+        composeTestRule.onNodeWithTag(CONTACT_HEADER_ADD_TAG).performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag(CONTACT_FIELD_NAME_TAG).performTextInput("Alice")
+        composeTestRule.onNodeWithTag(CONTACT_FIELD_NPUB_TAG).performTextInput("npub1abc")
+        composeTestRule.onNodeWithTag(CONTACT_FIELD_FP_TAG).performTextInput("xyz")
+        composeTestRule.onNodeWithText("Add cosigner").assertIsNotEnabled()
+    }
+
+    @Test
+    fun addSheet_savePassesNormalizedValues() {
         var savedLabel = ""
-        var savedFingerprint = ""
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = emptyList(),
-                    onBack = {},
-                    onAddContact = { label, fp ->
-                        savedLabel = label
-                        savedFingerprint = fp
-                    },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
-        composeTestRule.onNodeWithText("+").performClick()
+        var savedNpub: String? = "untouched"
+        var savedFp: String? = "untouched"
+        renderScreen(
+            contacts = emptyList(),
+            onAddContact = { label, npub, fp ->
+                savedLabel = label
+                savedNpub = npub
+                savedFp = fp
+            },
+        )
+        composeTestRule.onNodeWithTag(CONTACT_HEADER_ADD_TAG).performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Name").performTextInput("Alice")
-        composeTestRule.onNodeWithText("Fingerprint (8 hex chars)").performTextInput("a1b2c3d4")
-        composeTestRule.onNodeWithText("Save").performClick()
+        composeTestRule.onNodeWithTag(CONTACT_FIELD_NAME_TAG).performTextInput("Alice ")
+        composeTestRule.onNodeWithTag(CONTACT_FIELD_NPUB_TAG).performTextInput("npub1abc")
+        composeTestRule.onNodeWithTag(CONTACT_FIELD_FP_TAG).performTextInput("A1B2C3D4")
+        composeTestRule.onNodeWithText("Add cosigner").performClick()
         composeTestRule.waitForIdle()
         assertEquals("Alice", savedLabel)
-        assertEquals("a1b2c3d4", savedFingerprint)
+        assertEquals("npub1abc", savedNpub)
+        assertEquals("a1b2c3d4", savedFp)
     }
 
     @Test
-    fun addDialog_cancelDismissesWithoutSaving() {
+    fun addSheet_emptyFingerprintSavedAsNull() {
+        var savedFp: String? = "untouched"
+        renderScreen(
+            contacts = emptyList(),
+            onAddContact = { _, _, fp -> savedFp = fp },
+        )
+        composeTestRule.onNodeWithTag(CONTACT_HEADER_ADD_TAG).performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag(CONTACT_FIELD_NAME_TAG).performTextInput("Alice")
+        composeTestRule.onNodeWithTag(CONTACT_FIELD_NPUB_TAG).performTextInput("npub1abc")
+        composeTestRule.onNodeWithText("Add cosigner").performClick()
+        composeTestRule.waitForIdle()
+        assertNull(savedFp)
+    }
+
+    @Test
+    fun addSheet_cancelDismissesWithoutSaving() {
         var addCalled = false
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = emptyList(),
-                    onBack = {},
-                    onAddContact = { _, _ -> addCalled = true },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
-        composeTestRule.onNodeWithText("+").performClick()
+        renderScreen(
+            contacts = emptyList(),
+            onAddContact = { _, _, _ -> addCalled = true },
+        )
+        composeTestRule.onNodeWithTag(CONTACT_HEADER_ADD_TAG).performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Cancel").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Add Contact").assertDoesNotExist()
+        composeTestRule.onNodeWithText("New signer contact").assertDoesNotExist()
         assertTrue("onAddContact should not be called", !addCalled)
     }
 
-    // --- Edit contact dialog ---
+    // --- Edit sheet ---
 
     @Test
-    fun tapContactOpensEditDialog() {
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = sampleContacts,
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
-        composeTestRule.onNodeWithText("Alice").performClick()
+    fun tappingContactCard_opensEditSheet() {
+        renderScreen()
+        composeTestRule.onNodeWithTag("${CONTACT_CARD_TAG_PREFIX}1").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Edit Contact").assertIsDisplayed()
+        composeTestRule.onNodeWithText("EDIT COSIGNER").assertIsDisplayed()
+        // Sheet title is the contact's name; there's already an Alice in the card behind, so look at the field.
+        composeTestRule.onNodeWithTag(CONTACT_FIELD_FP_TAG).assertIsDisplayed()
     }
 
     @Test
-    fun editDialog_showsExistingValues() {
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = sampleContacts,
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
-        composeTestRule.onNodeWithText("Alice").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Edit Contact").assertIsDisplayed()
-        // Label pre-filled
-        composeTestRule.onNode(hasText("Alice") and hasText("Name")).assertIsDisplayed()
-        // npub pre-filled
-        composeTestRule.onNode(hasText("npub1abc123") and hasText("npub (optional)")).assertIsDisplayed()
-        // Fingerprints listed
-        composeTestRule.onNodeWithText("Fingerprints:").assertIsDisplayed()
-        // The fingerprint text in the edit dialog row
-        composeTestRule.onAllNodesWithText("a1b2c3d4").assertCountEquals(2) // one in card, one in dialog
-    }
-
-    @Test
-    fun editDialog_callsOnUpdateContactOnSave() {
+    fun editSheet_saveCallsOnUpdateContact() {
         var updatedId = 0L
         var updatedLabel = ""
-        var updatedNpub: String? = "unchanged"
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = sampleContacts,
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { id, label, npub ->
-                        updatedId = id
-                        updatedLabel = label
-                        updatedNpub = npub
-                    },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
-        composeTestRule.onNodeWithText("Alice").performClick()
+        var updatedNpub: String? = "untouched"
+        renderScreen(
+            onUpdateContact = { id, label, npub ->
+                updatedId = id
+                updatedLabel = label
+                updatedNpub = npub
+            },
+        )
+        composeTestRule.onNodeWithTag("${CONTACT_CARD_TAG_PREFIX}1").performClick()
         composeTestRule.waitForIdle()
-        // Clear and change the label
-        composeTestRule.onNode(hasText("Alice") and hasText("Name"))
-            .performTextReplacement("Alice Updated")
+        composeTestRule.onNodeWithTag(CONTACT_FIELD_NAME_TAG).performTextReplacement("Alice Updated")
         composeTestRule.onNodeWithText("Save").performClick()
         composeTestRule.waitForIdle()
         assertEquals(1L, updatedId)
         assertEquals("Alice Updated", updatedLabel)
-        assertEquals("npub1abc123", updatedNpub)
+        assertEquals("npub1ylxh7nnk2k3g4a5sr67trfqgpslu2fn3d8slvk4ycmdh0qqy7e", updatedNpub)
     }
 
     @Test
-    fun editDialog_addFingerprintButton() {
+    fun editSheet_changingFingerprintAddsNewOne() {
         var addedContactId = 0L
         var addedFingerprint = ""
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = sampleContacts,
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { id, fp ->
-                        addedContactId = id
-                        addedFingerprint = fp
-                    },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
-        composeTestRule.onNodeWithText("Alice").performClick()
+        renderScreen(
+            onAddFingerprint = { id, fp ->
+                addedContactId = id
+                addedFingerprint = fp
+            },
+        )
+        composeTestRule.onNodeWithTag("${CONTACT_CARD_TAG_PREFIX}1").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Add fingerprint").performTextInput("deadbeef")
-        composeTestRule.onNodeWithText("Add").performClick()
+        composeTestRule.onNodeWithTag(CONTACT_FIELD_FP_TAG).performTextReplacement("deadbeef")
+        composeTestRule.onNodeWithText("Save").performClick()
         composeTestRule.waitForIdle()
         assertEquals(1L, addedContactId)
         assertEquals("deadbeef", addedFingerprint)
     }
 
     @Test
-    fun editDialog_addButtonDisabledWithInvalidFingerprint() {
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = sampleContacts,
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
-        composeTestRule.onNodeWithText("Alice").performClick()
+    fun editSheet_unchangedFingerprint_doesNotCallOnAddFingerprint() {
+        var addCalled = false
+        renderScreen(
+            onAddFingerprint = { _, _ -> addCalled = true },
+        )
+        composeTestRule.onNodeWithTag("${CONTACT_CARD_TAG_PREFIX}1").performClick()
         composeTestRule.waitForIdle()
-        // "Add" button disabled when fingerprint field is empty
-        composeTestRule.onNodeWithText("Add").assertIsNotEnabled()
-        // Enter invalid fingerprint (too short)
-        composeTestRule.onNodeWithText("Add fingerprint").performTextInput("abc")
-        composeTestRule.onNodeWithText("Add").assertIsNotEnabled()
+        // Leave fingerprint untouched
+        composeTestRule.onNodeWithTag(CONTACT_FIELD_NAME_TAG).performTextReplacement("Alice 2")
+        composeTestRule.onNodeWithText("Save").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue("onAddFingerprint should not be called when fp unchanged", !addCalled)
     }
 
     @Test
-    fun editDialog_deleteFingerprintButton() {
-        var deletedFingerprintId = 0L
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = sampleContacts,
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = { id -> deletedFingerprintId = id },
-                )
-            }
-        }
-        composeTestRule.onNodeWithText("Alice").performClick()
-        composeTestRule.waitForIdle()
-        // The ✗ button next to the fingerprint
-        composeTestRule.onNodeWithText("\u2717").performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(10L, deletedFingerprintId)
-    }
-
-    // --- Delete contact confirmation ---
-
-    @Test
-    fun deleteButton_showsConfirmationDialog() {
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = sampleContacts,
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = {},
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
-        // Click the first "Delete" button (on Alice's card)
-        composeTestRule.onAllNodesWithText("Delete")[0].performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Delete Contact").assertIsDisplayed()
-        composeTestRule.onNodeWithText("This will remove the contact and all associated fingerprints.")
-            .assertIsDisplayed()
-    }
-
-    @Test
-    fun deleteConfirmation_callsOnDeleteContact() {
+    fun editSheet_removeContactCallsOnDeleteContact() {
         var deletedId = 0L
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = sampleContacts,
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = { id -> deletedId = id },
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
-        composeTestRule.onAllNodesWithText("Delete")[0].performClick()
+        renderScreen(onDeleteContact = { deletedId = it })
+        composeTestRule.onNodeWithTag("${CONTACT_CARD_TAG_PREFIX}2").performClick()
         composeTestRule.waitForIdle()
-        // Confirm dialog has "Delete" button too
-        composeTestRule.onAllNodesWithText("Delete").fetchSemanticsNodes().let { nodes ->
-            // The last "Delete" should be in the confirmation dialog
-            composeTestRule.onAllNodesWithText("Delete")[nodes.size - 1].performClick()
-        }
+        composeTestRule.onNodeWithText("Remove contact").performClick()
         composeTestRule.waitForIdle()
-        assertEquals(1L, deletedId)
+        assertEquals(2L, deletedId)
     }
 
-    @Test
-    fun deleteConfirmation_cancelDismissesDialog() {
-        var deleteCalled = false
-        composeTestRule.setContent {
-            SatoshiSignerTheme {
-                ContactsScreen(
-                    contacts = sampleContacts,
-                    onBack = {},
-                    onAddContact = { _, _ -> },
-                    onUpdateContact = { _, _, _ -> },
-                    onAddFingerprint = { _, _ -> },
-                    onDeleteContact = { deleteCalled = true },
-                    onDeleteFingerprint = {},
-                )
-            }
-        }
-        composeTestRule.onAllNodesWithText("Delete")[0].performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Cancel").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Delete Contact").assertDoesNotExist()
-        assertTrue("onDeleteContact should not be called", !deleteCalled)
-    }
-
-    // --- Dynamic contacts list ---
+    // --- Dynamic list ---
 
     @Test
-    fun contactsList_updatesWhenContactsChange() {
+    fun contactsList_reactsToStateChange() {
         val contactsState = mutableStateOf(emptyList<ContactWithFingerprints>())
         composeTestRule.setContent {
             SatoshiSignerTheme {
                 ContactsScreen(
                     contacts = contactsState.value,
                     onBack = {},
-                    onAddContact = { _, _ -> },
+                    onAddContact = { _, _, _ -> },
                     onUpdateContact = { _, _, _ -> },
                     onAddFingerprint = { _, _ -> },
                     onDeleteContact = {},
-                    onDeleteFingerprint = {},
                 )
             }
         }
-        // Initially empty
-        composeTestRule.onNodeWithText("No contacts yet.\nTap + to add one.").assertIsDisplayed()
-
-        // Add contacts
+        composeTestRule.onNodeWithText("SIGNERS · 0").assertIsDisplayed()
         contactsState.value = sampleContacts
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("SIGNERS · 2").assertIsDisplayed()
         composeTestRule.onNodeWithText("Alice").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Bob").assertIsDisplayed()
-        composeTestRule.onNodeWithText("No contacts yet.\nTap + to add one.").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Bob Jones").assertIsDisplayed()
     }
 }

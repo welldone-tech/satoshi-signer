@@ -23,6 +23,20 @@ class ContactRepository(private val contactDao: ContactDao) {
         }
     }
 
+    suspend fun addContact(label: String, npub: String?, fingerprint: String?): Long? {
+        val trimmedLabel = label.trim()
+        if (trimmedLabel.isEmpty() || trimmedLabel.length > MAX_LABEL_LENGTH) return null
+        val cleanedNpub = npub?.trim()?.ifEmpty { null }
+        val id = contactDao.insertContact(Contact(label = trimmedLabel, npub = cleanedNpub))
+        val normalizedFp = fingerprint?.let { FingerprintValidator.normalize(it) }
+        if (normalizedFp != null) {
+            contactDao.insertFingerprint(
+                ContactFingerprint(contactId = id, fingerprint = normalizedFp)
+            )
+        }
+        return id
+    }
+
     suspend fun saveContact(label: String, fingerprint: String, existingContactId: Long?) {
         val normalized = FingerprintValidator.normalize(fingerprint) ?: return
         if (existingContactId != null) {

@@ -100,11 +100,10 @@ fun AppRoot(
         is AppState.Contacts -> ContactsScreen(
             contacts = contacts,
             onBack = { viewModel.goHome() },
-            onAddContact = { label, fp -> viewModel.saveContact(label, fp, null) },
+            onAddContact = { label, npub, fp -> viewModel.addContact(label, npub, fp) },
             onUpdateContact = { id, label, npub -> viewModel.updateContact(id, label, npub) },
             onAddFingerprint = { id, fp -> viewModel.addFingerprintToContact(id, fp) },
             onDeleteContact = { id -> viewModel.deleteContact(id) },
-            onDeleteFingerprint = { id -> viewModel.deleteFingerprint(id) },
         )
         is AppState.EncryptPassphrase -> EncryptPassphraseScreen(
             onEncrypt = { plaintext -> viewModel.encryptForNfc(plaintext) },
