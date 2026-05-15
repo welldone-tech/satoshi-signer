@@ -169,12 +169,12 @@ object TestFixtures {
         log = "Opening USB connection...\nClaiming interface...\nPython: Parsing PSBT...\n",
     )
 
-    /** Single-sig, broadcast already happened (txid set). */
+    /** Single-sig, broadcast already happened (txid set; stage is derived
+     *  from `isComplete && txid != null`, not from `broadcastStatus`). */
     val resultComplete = AppState.Result(
         isComplete = true,
         txid = "a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1",
         rawHex = "01000000000101deadbeef00000000001976a914abc123def456abc123def456abc123def456abc12388ac00000000",
-        broadcastStatus = "Broadcast successful",
         amountSats = 5_000_000L,
         feeSats = 2_100L,
     )

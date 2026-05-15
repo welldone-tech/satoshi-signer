@@ -44,14 +44,19 @@ import com.remotesigner.ui.icons.AppIcons
 import com.remotesigner.ui.theme.LocalVaultColors
 import com.remotesigner.ui.theme.LocalVaultTypography
 import com.remotesigner.viewmodel.AppState
+import com.remotesigner.viewmodel.BroadcastStatus
 
 private enum class ResultStage { SingleSigSigned, SingleSigBroadcast, MultisigPartial }
 
 private data class HeroCopy(val eyebrow: String, val title: String, val subhead: String)
 
 private fun AppState.Result.stage(): ResultStage = when {
-    !isComplete -> ResultStage.MultisigPartial
+    // A txid means a transaction is on the network; surface it regardless
+    // of `isComplete`. The combination shouldn't occur (the producer never
+    // sets txid on a Partial result), but if it ever does we'd rather show
+    // the broadcast hero than hide a confirmed txid behind multisig copy.
     txid != null -> ResultStage.SingleSigBroadcast
+    !isComplete -> ResultStage.MultisigPartial
     else -> ResultStage.SingleSigSigned
 }
 
@@ -74,13 +79,15 @@ private fun heroCopyFor(stage: ResultStage): HeroCopy = when (stage) {
 }
 
 private fun statusTextFor(state: AppState.Result, stage: ResultStage): String {
+    // Multisig partial is owned by the cosigner-handoff flow; a leftover
+    // broadcastStatus from a prior tab must never contradict the hero copy.
+    if (stage == ResultStage.MultisigPartial) return "Awaiting cosigner"
     val bs = state.broadcastStatus
     return when {
-        bs != null && bs.contains("failed", ignoreCase = true) -> "Broadcast failed"
-        bs == "Broadcasting..." -> "Broadcasting…"
+        BroadcastStatus.isFailure(bs) -> "Broadcast failed"
+        BroadcastStatus.isInFlight(bs) -> "Broadcasting…"
         stage == ResultStage.SingleSigBroadcast -> "Broadcast"
         stage == ResultStage.SingleSigSigned -> "Signed"
-        stage == ResultStage.MultisigPartial -> "Awaiting cosigner"
         else -> "Signed"
     }
 }
@@ -129,8 +136,11 @@ fun ResultScreen(
             // network-level message (e.g. "Broadcast failed: connection
             // refused") which the Status row truncates to a generic label.
             // Users need the detail to know whether to retry or fix something.
+            // Multisig partial owns its own flow, so a stale broadcastStatus
+            // from a prior tab must not bleed in.
             val bannerMessage = state.errorMessage
-                ?: state.broadcastStatus?.takeIf { it.contains("failed", ignoreCase = true) }
+                ?: state.broadcastStatus
+                    ?.takeIf { stage != ResultStage.MultisigPartial && BroadcastStatus.isFailure(it) }
             bannerMessage?.let { ErrorBanner(message = it) }
 
             ActionButtons(
@@ -143,9 +153,15 @@ fun ResultScreen(
                     copyToClipboard(context, label = label, text = text, toast = "Copied")
                 },
                 onOpenMempool = { txid ->
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(mempoolTxUrl(txid, state.network)))
-                    )
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(mempoolTxUrl(txid, state.network)))
+                    runCatching { context.startActivity(intent) }
+                        .onFailure {
+                            android.widget.Toast.makeText(
+                                context,
+                                "No app available to open mempool.space",
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        }
                 },
             )
 
@@ -179,7 +195,10 @@ private fun DetailsCard(state: AppState.Result, stage: ResultStage) {
     val colors = LocalVaultColors.current
     val statusText = statusTextFor(state, stage)
     val statusColor = when {
-        state.broadcastStatus?.contains("failed", ignoreCase = true) == true -> colors.bad
+        // See statusTextFor: multisig partial is owned by the cosigner flow
+        // and must not pick up the failure colour from a stale status.
+        stage == ResultStage.MultisigPartial -> colors.text
+        BroadcastStatus.isFailure(state.broadcastStatus) -> colors.bad
         stage == ResultStage.SingleSigBroadcast -> colors.good
         else -> colors.text
     }
@@ -298,8 +317,8 @@ private fun ActionButtons(
     onOpenMempool: (txid: String) -> Unit,
 ) {
     var broadcastClicked by remember { mutableStateOf(false) }
-    val broadcastFailed = state.broadcastStatus?.contains("failed", ignoreCase = true) == true
-    val broadcasting = state.broadcastStatus == "Broadcasting..."
+    val broadcastFailed = BroadcastStatus.isFailure(state.broadcastStatus)
+    val broadcasting = BroadcastStatus.isInFlight(state.broadcastStatus)
     val canBroadcast = (!broadcastClicked || broadcastFailed) && !broadcasting
 
     val primaryBroadcastIcon: @Composable () -> Unit = {
@@ -386,7 +405,8 @@ private fun ActionButtons(
                 )
             }
             ResultStage.MultisigPartial -> {
-                state.updatedPsbt?.let { psbt ->
+                val psbt = state.updatedPsbt
+                if (psbt != null) {
                     AppButton(
                         text = "Share signed PSBT",
                         variant = AppButtonVariant.Primary,
@@ -401,9 +421,38 @@ private fun ActionButtons(
                             onCopyText("psbt", Base64.encodeToString(psbt, Base64.NO_WRAP))
                         },
                     )
+                } else {
+                    // Should not happen — SigningResult.Partial always carries
+                    // the updated PSBT — but if it ever does, give the user a
+                    // way back instead of a dead-end screen contradicting the
+                    // "Export the PSBT" hero copy.
+                    MissingPsbtFallback()
+                    AppButton(
+                        text = "Back to home",
+                        variant = AppButtonVariant.Secondary,
+                        onClick = onHome,
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MissingPsbtFallback() {
+    val colors = LocalVaultColors.current
+    val typography = LocalVaultTypography.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .border(1.dp, colors.warn, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .padding(12.dp),
+    ) {
+        Text(
+            text = "The updated PSBT isn't available on this device. Re-sign from the original PSBT to continue the threshold.",
+            style = typography.bodyDim.copy(color = colors.warn),
+        )
     }
 }
 

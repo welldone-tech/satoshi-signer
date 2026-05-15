@@ -1,5 +1,6 @@
 package com.remotesigner
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -518,21 +519,39 @@ class ScreenRenderTest {
     }
 
     @Test
-    fun resultScreen_broadcastFailed_surfacesFullReasonAndAllowsRetry() {
-        val failed = TestFixtures.resultSignedMainnet.copy(
-            broadcastStatus = "Broadcast failed: connection refused",
-        )
+    fun resultScreen_broadcastFailed_surfacesFullReasonAndPermitsRetry() {
+        // Drives a real broadcast lifecycle so the test actually catches a
+        // missing re-enable branch: tap once on a clean state (which sets
+        // the internal `broadcastClicked` latch), then transition the state
+        // to broadcast-failed and tap again. Without the `|| broadcastFailed`
+        // re-enable, the second tap would be swallowed and the assertion
+        // would catch it.
+        val stateHolder = mutableStateOf(TestFixtures.resultSignedMainnet)
         var broadcastCalls = 0
         composeTestRule.setContent {
             SatoshiSignerTheme {
                 ResultScreen(
-                    state = failed,
+                    state = stateHolder.value,
                     onBroadcast = { broadcastCalls++ },
                     onExportPsbt = {},
                     onHome = {},
                 )
             }
         }
+        // First click — happy path. Sets the screen's internal `broadcastClicked`.
+        composeTestRule.onNodeWithText("Broadcast to Bitcoin network").performClick()
+        composeTestRule.waitForIdle()
+        org.junit.Assert.assertEquals(1, broadcastCalls)
+
+        // Producer reports failure. Now `broadcastClicked` is still true,
+        // but the re-enable branch should put the button back into action.
+        composeTestRule.runOnUiThread {
+            stateHolder.value = TestFixtures.resultSignedMainnet.copy(
+                broadcastStatus = "Broadcast failed: connection refused",
+            )
+        }
+        composeTestRule.waitForIdle()
+
         // Status row shows the generic label.
         composeTestRule.onNodeWithText("Broadcast failed").assertIsDisplayed()
         // Error banner surfaces the full reason so the user knows whether
@@ -541,10 +560,10 @@ class ScreenRenderTest {
             "Broadcast failed: connection refused",
             substring = true,
         ).assertIsDisplayed()
-        // Retry must be re-enabled — clicking the primary action fires onBroadcast.
+        // Second click — must increment because the re-enable branch fired.
         composeTestRule.onNodeWithText("Broadcast to Bitcoin network").performClick()
         composeTestRule.waitForIdle()
-        org.junit.Assert.assertEquals(1, broadcastCalls)
+        org.junit.Assert.assertEquals(2, broadcastCalls)
     }
 
     @Test
