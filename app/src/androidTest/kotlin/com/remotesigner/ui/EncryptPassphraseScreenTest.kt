@@ -1,10 +1,12 @@
 package com.remotesigner.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -73,7 +75,12 @@ class EncryptPassphraseScreenTest(private val darkTheme: Boolean) {
         composeTestRule.onNodeWithText("FAKE_CIPHER_BASE64?iv=AAA").assertIsDisplayed()
         // Eyebrow renders uppercase; ciphertext is 25 chars.
         composeTestRule.onNodeWithText("CIPHERTEXT · 25 CHARS").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Copy").assertIsDisplayed()
+        // Match the Copy action by both text and click-action so the assertion
+        // does not collapse onto a stray "Copy" label that might appear in
+        // future primitive changes.
+        composeTestRule
+            .onNode(hasText("Copy") and hasClickAction())
+            .assertIsDisplayed()
         composeTestRule
             .onNodeWithText("Only this phone's Nostr key can decrypt this.", substring = true)
             .assertIsDisplayed()
@@ -86,12 +93,54 @@ class EncryptPassphraseScreenTest(private val darkTheme: Boolean) {
         }
         composeTestRule.onNodeWithContentDescription("Passphrase")
             .performTextInput("plain-secret")
-        // While hidden, the typed plaintext is not displayed (masked dots).
+        composeTestRule.waitForIdle()
+        // While hidden the plaintext must not be rendered anywhere on screen —
+        // the visual transformation should mask the field. Catching a regression
+        // here is the security-sensitive guarantee of the toggle.
+        composeTestRule.onAllNodesWithText("plain-secret").assertCountEquals(0)
+        composeTestRule.onNodeWithContentDescription("Show passphrase").assertIsDisplayed()
+
         composeTestRule.onNodeWithContentDescription("Show passphrase").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("plain-secret").assertIsDisplayed()
         // Toggle flips label + content description.
         composeTestRule.onNodeWithContentDescription("Hide passphrase").assertIsDisplayed()
+
+        // Toggling back hides the plaintext again.
+        composeTestRule.onNodeWithContentDescription("Hide passphrase").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onAllNodesWithText("plain-secret").assertCountEquals(0)
+    }
+
+    @Test
+    fun longPassphrase_isAcceptedAndEncryptedInFull() {
+        // Regression guard: a passphrase wider than the single-line input row
+        // must still be captured in full and round-trip through onEncrypt.
+        // `BasicTextField(singleLine = true)` applies `Modifier.horizontalScroll`
+        // internally to keep the cursor visible, so long passphrases scroll
+        // rather than getting clipped or truncated.
+        val longPassphrase = "a".repeat(120) + "TAIL_MARKER_END"
+        var captured: String? = null
+        setThemedContent {
+            EncryptPassphraseScreen(
+                onEncrypt = { plaintext ->
+                    captured = plaintext
+                    "CIPHER_FOR_LONG_PASS"
+                },
+                onBack = {},
+            )
+        }
+        composeTestRule.onNodeWithContentDescription("Passphrase")
+            .performTextInput(longPassphrase)
+        composeTestRule.waitForIdle()
+        // CTA must be enabled — i.e. the field reports its non-empty state.
+        composeTestRule.onNodeWithText("Encrypt with your Nostr key").assertIsEnabled()
+        composeTestRule.onNodeWithText("Encrypt with your Nostr key").performClick()
+        composeTestRule.waitForIdle()
+        // Plaintext captured by onEncrypt must equal what we typed — proves no
+        // truncation/clipping happened on the way through the input row.
+        assertEquals(longPassphrase, captured)
+        composeTestRule.onNodeWithText("CIPHER_FOR_LONG_PASS").assertIsDisplayed()
     }
 
     @Test
