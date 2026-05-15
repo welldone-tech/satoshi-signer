@@ -29,6 +29,8 @@ sealed class AppState {
         val broadcastStatus: String? = null,
         val errorMessage: String? = null,
         val network: String = "main",
+        val amountSats: Long? = null,
+        val feeSats: Long? = null,
     ) : AppState() {
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
@@ -39,7 +41,9 @@ sealed class AppState {
                 updatedPsbt.contentEquals(other.updatedPsbt) &&
                 broadcastStatus == other.broadcastStatus &&
                 errorMessage == other.errorMessage &&
-                network == other.network
+                network == other.network &&
+                amountSats == other.amountSats &&
+                feeSats == other.feeSats
         }
 
         override fun hashCode(): Int {
@@ -50,6 +54,8 @@ sealed class AppState {
             result = 31 * result + (broadcastStatus?.hashCode() ?: 0)
             result = 31 * result + (errorMessage?.hashCode() ?: 0)
             result = 31 * result + network.hashCode()
+            result = 31 * result + (amountSats?.hashCode() ?: 0)
+            result = 31 * result + (feeSats?.hashCode() ?: 0)
             return result
         }
     }

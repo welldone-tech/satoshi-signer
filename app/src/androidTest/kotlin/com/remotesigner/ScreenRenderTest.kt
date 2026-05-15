@@ -118,37 +118,77 @@ class ScreenRenderTest {
     }
 
     @Test
-    fun resultScreen_completedTransaction() {
+    fun resultScreen_singleSigSigned_rendersSignedHero() {
+        composeTestRule.setContent {
+            SatoshiSignerTheme {
+                ResultScreen(
+                    state = TestFixtures.resultSignedMainnet,
+                    onBroadcast = {},
+                    onExportPsbt = {},
+                    onHome = {},
+                )
+            }
+        }
+        // Header title
+        composeTestRule.onNodeWithText("Signed").assertIsDisplayed()
+        // Eyebrow (uppercased) + display title + subhead
+        composeTestRule.onNodeWithText("SIGNATURE COMPLETE").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Transaction signed offline.").assertIsDisplayed()
+        composeTestRule.onNodeWithText(
+            "You're still offline. Broadcast when you're ready."
+        ).assertIsDisplayed()
+        // Action buttons
+        composeTestRule.onNodeWithText("Broadcast to Bitcoin network").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Copy raw hex").assertIsDisplayed()
+        // Broadcast-only buttons absent
+        composeTestRule.onNodeWithText("View on mempool.space").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Back to home").assertDoesNotExist()
+    }
+
+    @Test
+    fun resultScreen_singleSigBroadcast_rendersBroadcastHero() {
         composeTestRule.setContent {
             SatoshiSignerTheme {
                 ResultScreen(
                     state = TestFixtures.resultComplete,
                     onBroadcast = {},
                     onExportPsbt = {},
-                    onSavePsbt = {},
                     onHome = {},
                 )
             }
         }
-        composeTestRule.onNodeWithText("Transaction Signed").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Broadcast").assertIsDisplayed()
+        composeTestRule.onNodeWithText("LIVE ON THE NETWORK").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Transaction broadcast.").assertIsDisplayed()
+        composeTestRule.onNodeWithText(
+            "It's in the mempool — mempool.space accepted it."
+        ).assertIsDisplayed()
+        composeTestRule.onNodeWithText("View on mempool.space").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Back to home").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Broadcast to Bitcoin network").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Copy raw hex").assertDoesNotExist()
     }
 
     @Test
-    fun resultScreen_partialSignature() {
+    fun resultScreen_multisigPartial_rendersAwaitingCosignerHero() {
         composeTestRule.setContent {
             SatoshiSignerTheme {
                 ResultScreen(
                     state = TestFixtures.resultPartial,
                     onBroadcast = {},
                     onExportPsbt = {},
-                    onSavePsbt = {},
                     onHome = {},
                 )
             }
         }
-        composeTestRule.onNodeWithText("Signature Added").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Share Updated PSBT").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Save to Phone").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Signed").assertIsDisplayed()
+        composeTestRule.onNodeWithText("SIGNATURE COMPLETE").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Your share is signed.").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Share signed PSBT").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Copy PSBT (base64)").assertIsDisplayed()
+        // Broadcast actions are not present in multisig partial
+        composeTestRule.onNodeWithText("Broadcast to Bitcoin network").assertDoesNotExist()
+        composeTestRule.onNodeWithText("View on mempool.space").assertDoesNotExist()
     }
 
     @Test
@@ -444,7 +484,6 @@ class ScreenRenderTest {
                     state = TestFixtures.resultCompleteTestnet,
                     onBroadcast = {},
                     onExportPsbt = {},
-                    onSavePsbt = {},
                     onHome = {},
                 )
             }
@@ -452,7 +491,7 @@ class ScreenRenderTest {
         composeTestRule.onNodeWithText("Broadcast to Testnet4").assertIsDisplayed()
         composeTestRule.onNodeWithText("Broadcast to Testnet3").assertIsDisplayed()
         composeTestRule.onNodeWithText("Broadcast to Signet").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Broadcast Transaction").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Broadcast to Bitcoin network").assertDoesNotExist()
     }
 
     @Test
@@ -461,6 +500,8 @@ class ScreenRenderTest {
             isComplete = true,
             rawHex = "0200000001deadbeef",
             network = "main",
+            amountSats = 5_000_000L,
+            feeSats = 2_100L,
         )
         composeTestRule.setContent {
             SatoshiSignerTheme {
@@ -468,12 +509,30 @@ class ScreenRenderTest {
                     state = mainnetResult,
                     onBroadcast = {},
                     onExportPsbt = {},
-                    onSavePsbt = {},
                     onHome = {},
                 )
             }
         }
-        composeTestRule.onNodeWithText("Broadcast Transaction").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Broadcast to Bitcoin network").assertIsDisplayed()
         composeTestRule.onNodeWithText("Broadcast to Testnet4").assertDoesNotExist()
+    }
+
+    @Test
+    fun resultScreen_broadcastFailed_reEnablesPrimaryAction() {
+        val failed = TestFixtures.resultSignedMainnet.copy(
+            broadcastStatus = "Broadcast failed: connection refused",
+        )
+        composeTestRule.setContent {
+            SatoshiSignerTheme {
+                ResultScreen(
+                    state = failed,
+                    onBroadcast = {},
+                    onExportPsbt = {},
+                    onHome = {},
+                )
+            }
+        }
+        composeTestRule.onNodeWithText("Broadcast to Bitcoin network").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Broadcast failed").assertIsDisplayed()
     }
 }

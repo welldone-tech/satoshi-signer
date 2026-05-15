@@ -49,6 +49,8 @@ class SignerViewModel(
     private var currentPsbtBytes: ByteArray? = null
     private var currentNetwork: String = "main"
     private var currentDescription: String? = null
+    private var currentAmountSats: Long? = null
+    private var currentFeeSats: Long? = null
     private var signingJob: Job? = null
     val passphraseRequest: StateFlow<PassphraseRequest?> = signingOrchestrator.passphraseRequest
     val accountPathRequest: StateFlow<AccountPathRequest?> = signingOrchestrator.accountPathRequest
@@ -177,6 +179,8 @@ class SignerViewModel(
             currentNetwork = result.network
 
             val totalSent = result.outputs.filter { !it.isChange }.sumOf { it.amount }
+            currentAmountSats = totalSent
+            currentFeeSats = result.fee
             val signers = contactRepository.enrichSigners(result.signers)
 
             val warnings = mutableListOf<String>()
@@ -262,6 +266,8 @@ class SignerViewModel(
                     isComplete = true,
                     rawHex = result.rawHex,
                     network = result.network,
+                    amountSats = currentAmountSats,
+                    feeSats = currentFeeSats,
                 )
             }
             is SigningResult.Partial -> {
@@ -269,6 +275,8 @@ class SignerViewModel(
                     isComplete = false,
                     updatedPsbt = result.updatedPsbtBytes,
                     network = result.network,
+                    amountSats = currentAmountSats,
+                    feeSats = currentFeeSats,
                 )
             }
             is SigningResult.Cancelled -> {
