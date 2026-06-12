@@ -7,6 +7,7 @@ import com.remotesigner.nostr.*
 import fr.acinq.secp256k1.Secp256k1
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -161,6 +162,7 @@ class NostrReceiverTest {
         failingServer.shutdown()
 
         val connectedLatch = CountDownLatch(1)
+        val failedLatch = CountDownLatch(1)
         val receiver = NostrReceiver(
             keyManager = keyManager,
             onItem = {},
@@ -170,34 +172,44 @@ class NostrReceiverTest {
         val workingUrl = workingServer.url("/").toString().replace("http://", "ws://")
         val failingUrl = "ws://127.0.0.1:$failingPort"
 
-        // Observe relay statuses to know when the working relay connects
+        // Gate on connectedCount itself: it is a derived stateIn flow that lags
+        // relayStatuses, so gating on relayStatuses and then asserting
+        // connectedCount.value races the stateIn propagation (flaky).
         val scope = CoroutineScope(Dispatchers.IO)
         scope.launch {
+            receiver.connectedCount.collect { count ->
+                if (count >= 1) connectedLatch.countDown()
+            }
+        }
+        // Also wait for the failing relay to actually fail, so the assertion
+        // below exercises the original bug scenario: count must still be 1
+        // after a relay failure, not drained to 0.
+        scope.launch {
             receiver.relayStatuses.collect { statuses ->
-                if (statuses[workingUrl] == RelayStatus.CONNECTED) {
-                    connectedLatch.countDown()
-                }
+                if (statuses[failingUrl] == RelayStatus.ERROR) failedLatch.countDown()
             }
         }
 
         receiver.connectToRelays(listOf(workingUrl, failingUrl))
 
-        // Wait for the working relay to reach CONNECTED state
         assertTrue(
             "Working relay should connect within 5s",
             connectedLatch.await(5, TimeUnit.SECONDS),
         )
+        assertTrue(
+            "Failing relay should error within 5s",
+            failedLatch.await(5, TimeUnit.SECONDS),
+        )
 
-        // The working relay is connected, so count must be 1 (not 0)
+        // The working relay never disconnects and the failing relay never
+        // connects, so once both latches have fired the count is exactly 1.
         assertEquals(
             "Connected count should reflect actually-connected relays",
             1, receiver.connectedCount.value,
         )
+        assertEquals(RelayStatus.CONNECTED, receiver.relayStatuses.value[workingUrl])
 
-        // Verify relay statuses show correct states
-        val statuses = receiver.relayStatuses.value
-        assertEquals(RelayStatus.CONNECTED, statuses[workingUrl])
-
+        scope.cancel()
         receiver.disconnect()
         try { workingServer.shutdown() } catch (_: Exception) { }
     }
