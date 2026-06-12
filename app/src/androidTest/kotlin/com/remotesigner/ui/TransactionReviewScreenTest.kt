@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.remotesigner.TestFixtures
 import com.remotesigner.ui.theme.SatoshiSignerTheme
 import org.junit.Assert.assertEquals
@@ -98,13 +99,15 @@ class TransactionReviewScreenTest(private val darkTheme: Boolean) {
         }
         composeTestRule.onNodeWithText("Review transaction").assertIsDisplayed()
         composeTestRule.onNodeWithText("2 OF 3").assertIsDisplayed()
-        composeTestRule.onNodeWithText("SIGNERS · 2 OF 3").assertIsDisplayed()
-        composeTestRule.onNodeWithText("MEMO · OP_RETURN").assertIsDisplayed()
-        composeTestRule.onNodeWithText("\"Q2 treasury rebalance\"").assertIsDisplayed()
+        // Sections below the fold on small screens — scroll each into view.
+        composeTestRule.onNodeWithText("SIGNERS · 2 OF 3").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("MEMO · OP_RETURN").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("\"Q2 treasury rebalance\"").performScrollTo()
+            .assertIsDisplayed()
         composeTestRule.onNodeWithText("Sign my share on Trezor").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Alice").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Bob").assertIsDisplayed()
-        composeTestRule.onNodeWithText("SIGNED").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Alice").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Bob").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("SIGNED").performScrollTo().assertIsDisplayed()
         val pendingNodes =
             composeTestRule.onAllNodesWithText("PENDING").fetchSemanticsNodes()
         assertTrue(
@@ -163,6 +166,10 @@ class TransactionReviewScreenTest(private val darkTheme: Boolean) {
         // Tap the unlabelled current-device signer row (e4fd37c8) — should
         // open the quick-add dialog. The labelled rows (Alice, Bob) are not
         // clickable, so the dialog title's `e4fd37c8` is unambiguous.
+        // Scroll past the signers card (to the totals below it) so the target
+        // row clears the sticky CTA overlay — performScrollTo alone parks the
+        // row at the viewport's bottom edge, where the tap hits the CTA.
+        composeTestRule.onNodeWithText("Total from wallet").performScrollTo()
         composeTestRule.onNodeWithText("Cosigner e4fd37c8").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Label Cosigner e4fd37c8").assertIsDisplayed()

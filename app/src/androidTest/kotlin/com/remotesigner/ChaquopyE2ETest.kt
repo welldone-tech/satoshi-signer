@@ -58,8 +58,8 @@ class ChaquopyE2ETest {
         composeTestRule.waitUntil(timeoutMillis = 15_000) {
             viewModel.state.value is AppState.TransactionReview
         }
-        composeTestRule.onNodeWithText("Transaction Details").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Sign with Trezor").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Review transaction").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sign on Trezor").assertIsDisplayed()
 
         // Sign with cassette replay → Chaquopy sign_psbt() → Result
         viewModel.signWithBridge(playbackBridge, psbtBytes, playbackBridge.network)
@@ -96,7 +96,7 @@ class ChaquopyE2ETest {
         composeTestRule.waitUntil(timeoutMillis = 15_000) {
             viewModel.state.value is AppState.TransactionReview
         }
-        composeTestRule.onNodeWithText("Transaction Details").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Review transaction").assertIsDisplayed()
 
         // Sign with cassette replay → Chaquopy sign_psbt() → Result
         viewModel.signWithBridge(playbackBridge, psbtBytes, playbackBridge.network)

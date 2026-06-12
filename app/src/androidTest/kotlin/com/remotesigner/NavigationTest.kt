@@ -69,7 +69,7 @@ class NavigationTest {
         // Transition to TransactionReview
         state = TestFixtures.reviewState
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Transaction Details").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Review transaction").assertIsDisplayed()
 
         // Transition to Signing
         state = TestFixtures.signingState

@@ -40,7 +40,8 @@ class ScreenRenderTest {
             }
         }
         composeTestRule.onNodeWithText("Review transaction").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Sign on Trezor").assertIsDisplayed()
+        // reviewState has two signers, so the screen renders the multisig CTA.
+        composeTestRule.onNodeWithText("Sign my share on Trezor").assertIsDisplayed()
     }
 
     @Test
@@ -93,7 +94,7 @@ class ScreenRenderTest {
         }
         // reviewState has description = null (default)
         composeTestRule.onNodeWithText("Review transaction").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Sign on Trezor").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sign my share on Trezor").assertIsDisplayed()
         composeTestRule.onNodeWithText("Payment for server hosting — March 2026")
             .assertDoesNotExist()
     }
