@@ -457,8 +457,8 @@ class ScreenRenderTest {
                 )
             }
         }
-        composeTestRule.onNodeWithText("Encrypt Passphrase").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Encrypt").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Encrypt for NFC").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Encrypt with your Nostr key").assertIsDisplayed()
     }
 
     @Test
@@ -471,13 +471,12 @@ class ScreenRenderTest {
                 )
             }
         }
-        composeTestRule.onNodeWithText("Passphrase").performClick()
-        composeTestRule.onNodeWithText("Passphrase")
+        composeTestRule.onNodeWithTag("passphraseField")
             .performTextInput("test passphrase")
-        composeTestRule.onNodeWithText("Encrypt").performClick()
+        composeTestRule.onNodeWithText("Encrypt with your Nostr key").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("fakeCipherText?iv=fakeIv").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Copy to Clipboard").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Copy").assertIsDisplayed()
     }
 
     @Test
