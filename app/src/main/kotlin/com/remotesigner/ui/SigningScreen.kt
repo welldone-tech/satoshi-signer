@@ -1,24 +1,35 @@
 package com.remotesigner.ui
 
-import android.content.Context
 import android.app.Activity
 import android.content.ContextWrapper
 import android.view.WindowManager
-import android.nfc.NfcAdapter
 import android.widget.Toast
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.BackHandler
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.*
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,18 +38,34 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.remotesigner.nfc.NfcReadResult
+import com.remotesigner.ui.components.AppButton
+import com.remotesigner.ui.components.AppButtonVariant
+import com.remotesigner.ui.components.BottomSheetOverlay
+import com.remotesigner.ui.components.Eyebrow
+import com.remotesigner.ui.components.Pill
+import com.remotesigner.ui.components.PillTone
+import com.remotesigner.ui.components.ScreenHeader
+import com.remotesigner.ui.signing.ConfirmOnDeviceSheetContent
+import com.remotesigner.ui.signing.PassphraseMode
+import com.remotesigner.ui.signing.PassphraseSheetContent
+import com.remotesigner.ui.signing.ProgressCard
+import com.remotesigner.ui.signing.SigningStage
+import com.remotesigner.ui.signing.StayOfflineTip
+import com.remotesigner.ui.signing.TrezorConnection
+import com.remotesigner.ui.signing.TrezorStatusPanel
+import com.remotesigner.ui.signing.deriveStage
+import com.remotesigner.ui.signing.deriveTrezorConnection
+import com.remotesigner.ui.signing.deviceActionPrompt
+import com.remotesigner.ui.signing.pillCopy
+import com.remotesigner.ui.theme.LocalVaultColors
+import com.remotesigner.ui.theme.LocalVaultTypography
 import com.remotesigner.viewmodel.AccountPathRequest
 import com.remotesigner.viewmodel.PassphraseRequest
 import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SigningScreen(
     message: String,
@@ -54,8 +81,6 @@ fun SigningScreen(
 ) {
     val context = LocalContext.current
 
-    // Keep screen on during signing to prevent USB disconnection.
-    // Unwrap context to find the Activity (Compose may wrap it).
     DisposableEffect(Unit) {
         var ctx = context
         while (ctx is ContextWrapper && ctx !is Activity) {
@@ -70,81 +95,48 @@ fun SigningScreen(
 
     BackHandler(onBack = onCancel)
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Signing") },
-                navigationIcon = {
-                    IconButton(onClick = onCancel) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp)
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(modifier = Modifier.height(32.dp))
-            CircularProgressIndicator()
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(message, style = MaterialTheme.typography.titleMedium)
-            Spacer(modifier = Modifier.height(24.dp))
-            OutlinedButton(onClick = onCancel) {
-                Text("Cancel")
-            }
-            if (log.isNotBlank()) {
-                Spacer(modifier = Modifier.height(24.dp))
-                var showLog by remember { mutableStateOf(false) }
-                TextButton(onClick = { showLog = !showLog }) {
-                    Text(if (showLog) "Hide Log" else "Show Log", fontSize = 12.sp)
-                }
-                if (showLog) {
-                    HorizontalDivider()
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Debug Log:", style = MaterialTheme.typography.labelMedium)
-                        TextButton(onClick = {
-                            copyToClipboard(context, "debug log", log, "Log copied")
-                        }) {
-                            Text("Copy", fontSize = 12.sp)
-                        }
-                    }
-                    Text(
-                        log,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        lineHeight = 14.sp,
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(32.dp))
-        }
+    val hasPassphraseRequest = passphraseRequest != null
+    // Saveable (the stage enum is not sensitive, unlike the passphrase
+    // below): across activity recreation the accumulated stage must survive,
+    // or a marker-less progress message would re-derive as Waiting.
+    var stage by rememberSaveable {
+        mutableStateOf(deriveStage(message, hasPassphraseRequest, previousStage = null))
     }
+    LaunchedEffect(message, hasPassphraseRequest) {
+        stage = deriveStage(message, hasPassphraseRequest, previousStage = stage)
+    }
+    val connection = deriveTrezorConnection(stage)
 
-    // Show passphrase dialog when Trezor requests it
-    if (passphraseRequest != null) {
-        PassphraseDialog(
-            request = passphraseRequest,
-            onDismiss = { passphraseRequest.callback.cancel() },
-            nfcAvailable = nfcAvailable,
-            nfcTagResult = nfcTagResult,
-            onStartNfcWaiting = onStartNfcWaiting,
-            onStopNfcWaiting = onStopNfcWaiting,
-            onClearNfcResult = onClearNfcResult,
+    SigningScaffold(
+        stage = stage,
+        connection = connection,
+        log = log,
+        onCancel = onCancel,
+    )
+
+    // Both overlays stay composed so BottomSheetOverlay's enter/exit
+    // animations actually run on visibility changes.
+    PassphraseBottomSheet(
+        request = passphraseRequest,
+        nfcAvailable = nfcAvailable,
+        nfcTagResult = nfcTagResult,
+        onStartNfcWaiting = onStartNfcWaiting,
+        onStopNfcWaiting = onStopNfcWaiting,
+        onClearNfcResult = onClearNfcResult,
+    )
+    // Non-dismissible: past device confirmation the touch-reachable exits
+    // are the sheet's own "Cancel signing" button and system back.
+    BottomSheetOverlay(
+        visible = passphraseRequest == null && stage == SigningStage.Confirm,
+        onDismiss = null,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        ConfirmOnDeviceSheetContent(
+            onCancel = onCancel,
+            prompt = deviceActionPrompt(message),
         )
     }
 
-    // Show account path dialog when auto-detection fails
     if (accountPathRequest != null) {
         AccountPathDialog(
             request = accountPathRequest,
@@ -154,170 +146,212 @@ fun SigningScreen(
 }
 
 @Composable
-private fun PassphraseDialog(
-    request: PassphraseRequest,
-    onDismiss: () -> Unit,
-    nfcAvailable: Boolean = false,
-    nfcTagResult: NfcReadResult? = null,
-    onStartNfcWaiting: () -> Unit = {},
-    onStopNfcWaiting: () -> Unit = {},
-    onClearNfcResult: () -> Unit = {},
+private fun SigningScaffold(
+    stage: SigningStage,
+    connection: TrezorConnection,
+    log: String,
+    onCancel: () -> Unit,
 ) {
-    var showTextField by remember { mutableStateOf(!request.availableOnDevice) }
-    var showNfcWaiting by remember { mutableStateOf(false) }
-    var passphrase by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
-    var nfcErrorMessage by remember { mutableStateOf<String?>(null) }
+    val colors = LocalVaultColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bg),
+    ) {
+        ScreenHeader(
+            title = "Signing",
+            onBack = onCancel,
+            right = {
+                val tone = when (connection) {
+                    TrezorConnection.Connected -> PillTone.Good
+                    TrezorConnection.Waiting -> PillTone.Warn
+                    TrezorConnection.Disconnected -> PillTone.Bad
+                }
+                Pill(text = pillCopy(connection).text, tone = tone, modifier = Modifier.testTag("trezorPill"))
+            },
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            TrezorStatusPanel(stage = stage, connection = connection)
+            ProgressCard(stage = stage, connection = connection)
+            StayOfflineTip()
+            DebugLogSection(log = log)
+            AppButton(
+                text = "Cancel signing",
+                onClick = onCancel,
+                variant = AppButtonVariant.Ghost,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun DebugLogSection(log: String) {
+    val colors = LocalVaultColors.current
+    val typography = LocalVaultTypography.current
+    if (log.isBlank()) return
+    var visible by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        AppButton(
+            text = if (visible) "Hide log" else "Show log",
+            onClick = { visible = !visible },
+            variant = AppButtonVariant.Ghost,
+            small = true,
+            fillMaxWidth = false,
+        )
+        if (visible) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Eyebrow(text = "Debug log", color = colors.textMute)
+                TextButton(onClick = { copyToClipboard(context, "debug log", log, "Log copied") }) {
+                    Text("Copy", fontSize = 12.sp, color = colors.textDim)
+                }
+            }
+            Text(
+                text = log,
+                style = typography.monoSmall.copy(color = colors.textDim),
+                fontFamily = FontFamily.Monospace,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PassphraseBottomSheet(
+    request: PassphraseRequest?,
+    nfcAvailable: Boolean,
+    nfcTagResult: NfcReadResult?,
+    onStartNfcWaiting: () -> Unit,
+    onStopNfcWaiting: () -> Unit,
+    onClearNfcResult: () -> Unit,
+) {
+    // Hold the last non-null request so the sheet content stays populated
+    // through the slide-out animation after the request clears.
+    var displayed by remember { mutableStateOf(request) }
+    LaunchedEffect(request) {
+        if (request != null) displayed = request
+    }
+
+    // Non-dismissible: a stray tap on the scrim must not cancel passphrase
+    // entry mid-signing — cancellation goes through the explicit Cancel
+    // button below.
+    BottomSheetOverlay(
+        visible = request != null,
+        onDismiss = null,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        displayed?.let { req ->
+            PassphraseSheetBody(
+                request = req,
+                nfcAvailable = nfcAvailable,
+                nfcTagResult = nfcTagResult,
+                onStartNfcWaiting = onStartNfcWaiting,
+                onStopNfcWaiting = onStopNfcWaiting,
+                onClearNfcResult = onClearNfcResult,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PassphraseSheetBody(
+    request: PassphraseRequest,
+    nfcAvailable: Boolean,
+    nfcTagResult: NfcReadResult?,
+    onStartNfcWaiting: () -> Unit,
+    onStopNfcWaiting: () -> Unit,
+    onClearNfcResult: () -> Unit,
+) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
-    // 60-second timeout for NFC waiting
-    LaunchedEffect(showNfcWaiting) {
-        if (showNfcWaiting) {
+    // Keyed on the request so one request's state (chosen mode, typed
+    // passphrase, NFC progress) can never leak into the next request.
+    // Plain remember, never rememberSaveable: the typed passphrase (and the
+    // mode that would restore alongside it) must not be serialized into the
+    // saved-instance-state bundle, which Android persists to disk on process
+    // death.
+    var mode by remember(request) {
+        mutableStateOf<PassphraseMode?>(
+            if (request.availableOnDevice) null else PassphraseMode.Phone
+        )
+    }
+    var phrase by remember(request) { mutableStateOf("") }
+    var nfcWaiting by remember(request) { mutableStateOf(false) }
+    var nfcError by remember(request) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(nfcWaiting) {
+        if (nfcWaiting) {
             delay(60_000L)
-            if (showNfcWaiting) {
+            if (nfcWaiting) {
                 onStopNfcWaiting()
-                showNfcWaiting = false
-                nfcErrorMessage = null
+                nfcWaiting = false
+                nfcError = null
                 Toast.makeText(context, "Timed out waiting for NFC tag", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
-    // React to NFC tag read results
     LaunchedEffect(nfcTagResult) {
-        when (nfcTagResult) {
+        when (val r = nfcTagResult) {
             is NfcReadResult.Success -> {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onStopNfcWaiting()
-                showNfcWaiting = false
-                nfcErrorMessage = null
-                request.callback.submitPassphrase(nfcTagResult.passphrase)
+                nfcWaiting = false
+                nfcError = null
+                request.callback.submitPassphrase(r.passphrase)
                 onClearNfcResult()
             }
             is NfcReadResult.Error -> {
-                nfcErrorMessage = nfcTagResult.message
+                nfcError = r.message
                 onClearNfcResult()
             }
             null -> {}
         }
     }
 
-    AlertDialog(
-        onDismissRequest = {
-            if (showNfcWaiting) onStopNfcWaiting()
-            onDismiss()
+    PassphraseSheetContent(
+        mode = mode,
+        onModeChange = { newMode ->
+            if (nfcWaiting && newMode != PassphraseMode.Nfc) {
+                onStopNfcWaiting()
+                nfcWaiting = false
+            }
+            if (newMode != mode) nfcError = null
+            mode = newMode
         },
-        title = { Text("Passphrase Required") },
-        text = {
-            Column {
-                when {
-                    showNfcWaiting -> {
-                        Text(
-                            "Hold NFC tag to back of phone",
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        if (nfcErrorMessage != null) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                nfcErrorMessage!!,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                    showTextField -> {
-                        Text(
-                            "Less secure than on-device entry",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedTextField(
-                            value = passphrase,
-                            onValueChange = { passphrase = it },
-                            label = { Text("Passphrase") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Password,
-                                autoCorrect = false,
-                            ),
-                            visualTransformation = if (passwordVisible)
-                                VisualTransformation.None
-                            else
-                                PasswordVisualTransformation(),
-                            trailingIcon = {
-                                TextButton(onClick = { passwordVisible = !passwordVisible }) {
-                                    Text(if (passwordVisible) "Hide" else "Show", fontSize = 12.sp)
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    else -> {
-                        Text("Choose where to enter your passphrase:")
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(
-                            onClick = { request.callback.submitPassphrase("") },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Enter on Trezor")
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = { showTextField = true },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Enter on phone")
-                        }
-                        if (nfcAvailable) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    showNfcWaiting = true
-                                    nfcErrorMessage = null
-                                    onStartNfcWaiting()
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text("Read from NFC tag")
-                            }
-                        }
-                    }
+        phonePassphrase = phrase,
+        onPhonePassphraseChange = { phrase = it },
+        onDeviceAvailable = request.availableOnDevice,
+        nfcAvailable = nfcAvailable,
+        nfcWaiting = nfcWaiting,
+        nfcError = nfcError,
+        onContinue = { chosen ->
+            when (chosen) {
+                PassphraseMode.Trezor -> request.callback.submitPassphraseOnDevice()
+                // An empty phrase is valid: it selects the default wallet.
+                PassphraseMode.Phone -> request.callback.submitPassphrase(phrase)
+                PassphraseMode.Nfc -> if (!nfcWaiting) {
+                    nfcError = null
+                    nfcWaiting = true
+                    onStartNfcWaiting()
                 }
             }
         },
-        confirmButton = {
-            if (showTextField) {
-                Button(onClick = {
-                    request.callback.submitPassphrase(passphrase)
-                }) {
-                    Text("Submit")
-                }
-            }
-        },
-        dismissButton = {
-            when {
-                showNfcWaiting -> {
-                    TextButton(onClick = {
-                        onStopNfcWaiting()
-                        showNfcWaiting = false
-                        nfcErrorMessage = null
-                    }, modifier = Modifier.testTag("nfc-waiting-cancel")) {
-                        Text("Cancel")
-                    }
-                }
-                showTextField && request.availableOnDevice -> {
-                    TextButton(onClick = { showTextField = false; passphrase = "" }) {
-                        Text("Back")
-                    }
-                }
-                else -> {
-                    TextButton(onClick = onDismiss) {
-                        Text("Cancel")
-                    }
-                }
-            }
+        onCancel = {
+            if (nfcWaiting) onStopNfcWaiting()
+            request.callback.cancel()
         },
     )
 }
@@ -347,6 +381,7 @@ private fun AccountPathDialog(
                     label = { Text("Account path") },
                     placeholder = { Text("m/84'/0'/0'") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(autoCorrect = false),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -360,9 +395,7 @@ private fun AccountPathDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )
 }

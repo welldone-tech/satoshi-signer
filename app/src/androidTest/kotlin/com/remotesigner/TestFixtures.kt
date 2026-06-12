@@ -160,10 +160,12 @@ object TestFixtures {
         network = "main",
     )
 
-    val signingState = AppState.Signing(message = "Confirm on your Trezor...")
+    // Real producer message that maps to SigningStage.Signing — keeps the
+    // modal confirm sheet out of tests that interact with the screen body.
+    val signingState = AppState.Signing(message = "Python: Inserting signatures into PSBT...")
 
     val signingStateWithLog = AppState.Signing(
-        message = "Confirm on your Trezor...",
+        message = "Python: Inserting signatures into PSBT...",
         log = "Opening USB connection...\nClaiming interface...\nPython: Parsing PSBT...\n",
     )
 

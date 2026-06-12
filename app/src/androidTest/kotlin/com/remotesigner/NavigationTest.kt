@@ -71,10 +71,11 @@ class NavigationTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Review transaction").assertIsDisplayed()
 
-        // Transition to Signing
+        // Transition to Signing — the redesigned screen renders stage copy,
+        // not the raw progress message.
         state = TestFixtures.signingState
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText(TestFixtures.signingState.message).assertIsDisplayed()
+        composeTestRule.onNodeWithText("TREZOR SAFE 3 · USB-C").assertIsDisplayed()
 
         // Transition to Result (complete)
         state = TestFixtures.resultComplete

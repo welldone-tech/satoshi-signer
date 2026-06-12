@@ -9,13 +9,19 @@ chooses between on-device and host-side entry at runtime.
 The callback object (bridged via Chaquopy) must implement:
   - onStatus(str) — for status messages
   - requestPassphrase(bool) -> str — for passphrase entry
-    Returns "" for on-device, non-empty string for host-side entry.
+    Returns ON_DEVICE_SENTINEL for on-device entry; any other string —
+    including "" (the default wallet) — is the host-side passphrase.
 """
 
 from typing import Optional, Union
 
 from trezorlib import messages
 from trezorlib.ui import PASSPHRASE_ON_DEVICE, PinMatrixRequestType
+
+# Mirrors SigningCallbackImpl.ON_DEVICE_SENTINEL (PythonBridge.kt). A plain
+# empty string is NOT the sentinel: it is a valid passphrase selecting the
+# default wallet.
+ON_DEVICE_SENTINEL = "\x00__ON_DEVICE__"
 
 
 class AndroidTrezorUi:
@@ -107,8 +113,9 @@ class AndroidTrezorUi:
 
         Delegates to the callback's ``requestPassphrase(availableOnDevice)``
         method.  The callback returns:
-        - ``""`` (empty string) -> on-device entry (returns PASSPHRASE_ON_DEVICE)
-        - non-empty string -> host-side entry (returns the string)
+        - ``ON_DEVICE_SENTINEL`` -> on-device entry (returns PASSPHRASE_ON_DEVICE)
+        - any other string, including ``""`` (the default wallet) ->
+          host-side entry (returns the string)
 
         Falls back to on-device entry if the callback is missing or fails.
         """
@@ -123,7 +130,7 @@ class AndroidTrezorUi:
                     "Passphrase entry failed and on-device entry is not available."
                 )
 
-            if response == "":
+            if response == ON_DEVICE_SENTINEL:
                 if available_on_device:
                     self._send_status("Please enter passphrase on your Trezor device.")
                     return PASSPHRASE_ON_DEVICE

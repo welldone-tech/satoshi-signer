@@ -114,6 +114,9 @@ class SigningCallbackImpl(
     companion object {
         /** Sentinel value for cancellation (LinkedBlockingQueue doesn't accept null). */
         internal const val CANCEL_SENTINEL = "\u0000__CANCEL__"
+
+        /** On-device passphrase choice; mirrored as ON_DEVICE_SENTINEL in trezor_ui.py. A plain "" is a valid (default-wallet) passphrase, NOT this sentinel. */
+        internal const val ON_DEVICE_SENTINEL = "\u0000__ON_DEVICE__"
     }
 
     private val passphraseQueue = LinkedBlockingQueue<String>(1)
@@ -147,12 +150,18 @@ class SigningCallbackImpl(
         return response
     }
 
-    /** Called by the UI when the user submits a passphrase or chooses on-device. */
+    /**
+     * Called by the UI when the user submits a host-side passphrase.
+     * [passphrase] may be empty — that selects the default wallet.
+     */
     fun submitPassphrase(passphrase: String) {
         passphraseQueue.clear()  // prevent double-submission
         passphraseQueue.put(passphrase)
         onPassphraseSubmitted()
     }
+
+    /** Called by the UI when the user chooses to enter the passphrase on the Trezor itself. */
+    fun submitPassphraseOnDevice() = submitPassphrase(ON_DEVICE_SENTINEL)
 
     /** Called by the UI when the user submits an account path. */
     fun submitAccountPath(path: String) {

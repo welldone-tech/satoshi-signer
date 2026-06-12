@@ -25,6 +25,13 @@ class SigningOrchestrator(
     private val pythonBridge: PythonBridgeInterface,
     private val trezorUsb: TrezorUsbManager,
 ) {
+    companion object {
+        // Progress message emitted while polling for the Trezor. The Signing
+        // screen's deriveStage() matches on this constant to show the
+        // "plug in your Trezor" stage — keep emit site and matcher in sync.
+        const val MSG_CONNECT_TREZOR = "Connect Trezor via USB-C cable"
+    }
+
     private var currentUsbBridge: SigningBridge? = null
     private var currentSigningCallback: SigningCallbackImpl? = null
 
@@ -41,7 +48,7 @@ class SigningOrchestrator(
         val device = trezorUsb.findTrezorDevice()
 
         if (device == null) {
-            onProgress("Connect Trezor via USB-C cable")
+            onProgress(MSG_CONNECT_TREZOR)
             while (true) {
                 delay(1000)
                 val found = trezorUsb.findTrezorDevice() ?: continue
