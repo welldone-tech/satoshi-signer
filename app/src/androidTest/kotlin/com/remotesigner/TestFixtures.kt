@@ -68,6 +68,98 @@ object TestFixtures {
         description = "Payment for server hosting — March 2026",
     )
 
+    val reviewStateSingleSigChange = AppState.TransactionReview(
+        // inputs = outputs + fee = 5_000_000 + 1_234_567 + 2_000 = 6_236_567
+        inputs = listOf(
+            TxInput(
+                address = "bc1qsenderxxxxxxxxxxxxxxxxxxxxxxxxxsigleinp",
+                amount = 6_236_567L,
+            ),
+        ),
+        outputs = listOf(
+            TxOutput(
+                address = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
+                amount = 5_000_000L,
+                isChange = false,
+            ),
+            TxOutput(
+                address = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+                amount = 1_234_567L,
+                isChange = true,
+            ),
+        ),
+        fee = 2_000L,
+        totalSent = 5_000_000L,
+        status = "needs_sig",
+        signers = listOf(
+            SignerInfo(fingerprint = "a1b2c3d4", signed = false, isThisDevice = true)
+        ),
+        warnings = emptyList(),
+        network = "main",
+    )
+
+    val reviewStateMultisigWithMemo = AppState.TransactionReview(
+        // inputs = outputs + fee = 120_000_000 + 29_998_500 + 1_500 = 150_000_000
+        inputs = listOf(
+            TxInput(address = "bc1qmultisig...inputaddr", amount = 150_000_000L),
+        ),
+        outputs = listOf(
+            TxOutput(
+                address = "bc1qrecipient...treasuryaddr",
+                amount = 120_000_000L,
+                isChange = false,
+            ),
+            TxOutput(
+                address = "bc1qchange...multisigchange",
+                amount = 29_998_500L,
+                isChange = true,
+            ),
+            TxOutput(
+                address = "unknown",
+                amount = 0L,
+                isChange = false,
+                opReturn = "Q2 treasury rebalance",
+            ),
+        ),
+        fee = 1_500L,
+        totalSent = 120_000_000L,
+        status = "needs_sig",
+        signers = listOf(
+            SignerInfo(fingerprint = "a1b2c3d4", signed = true, isThisDevice = false, contactLabel = "Alice"),
+            SignerInfo(fingerprint = "e4fd37c8", signed = false, isThisDevice = true),
+            SignerInfo(fingerprint = "f9e8d7c6", signed = false, isThisDevice = false, contactLabel = "Bob"),
+        ),
+        warnings = emptyList(),
+        requiredSigs = 2,
+        totalSigs = 3,
+        network = "main",
+    )
+
+    val reviewStateFirstTimeAddress = AppState.TransactionReview(
+        // inputs = outputs + fee = 5_000_000 + 2_100 = 5_002_100
+        inputs = listOf(
+            TxInput(
+                address = "bc1qsenderxxxxxxxxxxxxxxxxxxxxxxxxxsigleinp",
+                amount = 5_002_100L,
+            ),
+        ),
+        outputs = listOf(
+            TxOutput(
+                address = "bc1qbrandnew...destination",
+                amount = 5_000_000L,
+                isChange = false,
+            ),
+        ),
+        fee = 2_100L,
+        totalSent = 5_000_000L,
+        status = "needs_sig",
+        signers = listOf(
+            SignerInfo(fingerprint = "a1b2c3d4", signed = false, isThisDevice = true)
+        ),
+        warnings = listOf("First time sending to this address"),
+        network = "main",
+    )
+
     val signingState = AppState.Signing(message = "Confirm on your Trezor...")
 
     val signingStateWithLog = AppState.Signing(
