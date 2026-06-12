@@ -5,7 +5,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -472,7 +471,7 @@ class ScreenRenderTest {
                 )
             }
         }
-        composeTestRule.onNodeWithContentDescription("Passphrase")
+        composeTestRule.onNodeWithTag("passphraseField")
             .performTextInput("test passphrase")
         composeTestRule.onNodeWithText("Encrypt with your Nostr key").performClick()
         composeTestRule.waitForIdle()

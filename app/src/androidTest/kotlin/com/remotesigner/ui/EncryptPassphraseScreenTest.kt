@@ -1,18 +1,23 @@
 package com.remotesigner.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import com.remotesigner.ui.theme.SatoshiSignerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -29,6 +34,8 @@ import org.junit.runners.Parameterized
 class EncryptPassphraseScreenTest(private val darkTheme: Boolean) {
 
     companion object {
+        private const val CTA = "Encrypt with your Nostr key"
+
         @JvmStatic
         @Parameterized.Parameters(name = "darkTheme={0}")
         fun modes(): List<Array<Any>> = listOf(arrayOf(true), arrayOf(false))
@@ -43,6 +50,15 @@ class EncryptPassphraseScreenTest(private val darkTheme: Boolean) {
         }
     }
 
+    private fun passphraseField(): SemanticsNodeInteraction =
+        composeTestRule.onNodeWithTag("passphraseField")
+
+    private fun typeAndEncrypt(passphrase: String) {
+        passphraseField().performTextInput(passphrase)
+        composeTestRule.onNodeWithText(CTA).performClick()
+        composeTestRule.waitForIdle()
+    }
+
     @Test
     fun empty_rendersHeaderWarningEyebrowAndDisabledCta() {
         setThemedContent {
@@ -54,7 +70,7 @@ class EncryptPassphraseScreenTest(private val darkTheme: Boolean) {
             .assertIsDisplayed()
         composeTestRule.onNodeWithText("PASSPHRASE").assertIsDisplayed()
         composeTestRule.onNodeWithText("Show").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Encrypt with your Nostr key").assertIsNotEnabled()
+        composeTestRule.onNodeWithText(CTA).assertIsNotEnabled()
     }
 
     @Test
@@ -65,9 +81,8 @@ class EncryptPassphraseScreenTest(private val darkTheme: Boolean) {
                 onBack = {},
             )
         }
-        composeTestRule.onNodeWithContentDescription("Passphrase")
-            .performTextInput("hunter2")
-        composeTestRule.onNodeWithText("Encrypt with your Nostr key")
+        passphraseField().performTextInput("hunter2")
+        composeTestRule.onNodeWithText(CTA)
             .assertIsEnabled()
             .performClick()
         composeTestRule.waitForIdle()
@@ -91,8 +106,7 @@ class EncryptPassphraseScreenTest(private val darkTheme: Boolean) {
         setThemedContent {
             EncryptPassphraseScreen(onEncrypt = { it }, onBack = {})
         }
-        composeTestRule.onNodeWithContentDescription("Passphrase")
-            .performTextInput("plain-secret")
+        passphraseField().performTextInput("plain-secret")
         composeTestRule.waitForIdle()
         // While hidden the plaintext must not be rendered anywhere on screen —
         // the visual transformation should mask the field. Catching a regression
@@ -113,6 +127,19 @@ class EncryptPassphraseScreenTest(private val darkTheme: Boolean) {
     }
 
     @Test
+    fun showHideToggle_meetsMinimumTouchTarget() {
+        // The toggle is a plain foundation clickable, which gets no Material
+        // minimum-size enforcement — the 48dp accessibility touch target must
+        // be sized explicitly (same invariant as ScreenHeader's BackButton).
+        setThemedContent {
+            EncryptPassphraseScreen(onEncrypt = { it }, onBack = {})
+        }
+        composeTestRule.onNodeWithContentDescription("Show passphrase")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
     fun longPassphrase_isAcceptedAndEncryptedInFull() {
         // Regression guard: a passphrase wider than the single-line input row
         // must still be captured in full and round-trip through onEncrypt.
@@ -130,12 +157,11 @@ class EncryptPassphraseScreenTest(private val darkTheme: Boolean) {
                 onBack = {},
             )
         }
-        composeTestRule.onNodeWithContentDescription("Passphrase")
-            .performTextInput(longPassphrase)
+        passphraseField().performTextInput(longPassphrase)
         composeTestRule.waitForIdle()
         // CTA must be enabled — i.e. the field reports its non-empty state.
-        composeTestRule.onNodeWithText("Encrypt with your Nostr key").assertIsEnabled()
-        composeTestRule.onNodeWithText("Encrypt with your Nostr key").performClick()
+        composeTestRule.onNodeWithText(CTA).assertIsEnabled()
+        composeTestRule.onNodeWithText(CTA).performClick()
         composeTestRule.waitForIdle()
         // Plaintext captured by onEncrypt must equal what we typed — proves no
         // truncation/clipping happened on the way through the input row.
@@ -161,14 +187,11 @@ class EncryptPassphraseScreenTest(private val darkTheme: Boolean) {
                 onBack = {},
             )
         }
-        composeTestRule.onNodeWithContentDescription("Passphrase")
-            .performTextInput("hunter2")
-        composeTestRule.onNodeWithText("Encrypt with your Nostr key").performClick()
-        composeTestRule.waitForIdle()
+        typeAndEncrypt("hunter2")
         composeTestRule.onNodeWithText("FAKE_CIPHER").assertIsDisplayed()
 
         // Typing more invalidates the prior result (passphrase no longer matches the ciphertext).
-        composeTestRule.onNodeWithContentDescription("Passphrase").performTextInput("x")
+        passphraseField().performTextInput("x")
         composeTestRule.waitForIdle()
         composeTestRule.onAllNodesWithText("FAKE_CIPHER").assertCountEquals(0)
     }

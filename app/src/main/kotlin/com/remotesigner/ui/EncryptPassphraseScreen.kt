@@ -11,13 +11,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.password
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -61,7 +66,6 @@ fun EncryptPassphraseScreen(
     val colors = LocalVaultColors.current
 
     var passphrase by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
     var encryptedResult by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     BackHandler(onBack = onBack)
@@ -69,7 +73,11 @@ fun EncryptPassphraseScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.bg),
+            .background(colors.bg)
+            // Target SDK 35 enforces edge-to-edge on Android 15; without this
+            // the header draws under the status bar and the footer under the
+            // navigation bar. Same pattern as HomeScreen.
+            .windowInsetsPadding(WindowInsets.systemBars),
     ) {
         ScreenHeader(title = "Encrypt for NFC", onBack = onBack)
         Column(
@@ -90,8 +98,6 @@ fun EncryptPassphraseScreen(
                         passphrase = it
                         encryptedResult = null
                     },
-                    revealed = passwordVisible,
-                    onToggleReveal = { passwordVisible = !passwordVisible },
                 )
             }
 
@@ -167,12 +173,11 @@ private fun WarningBanner() {
 private fun PassphraseRow(
     value: String,
     onValueChange: (String) -> Unit,
-    revealed: Boolean,
-    onToggleReveal: () -> Unit,
 ) {
     val colors = LocalVaultColors.current
     val shapes = LocalVaultShapes.current
     val typography = LocalVaultTypography.current
+    var revealed by remember { mutableStateOf(false) }
 
     Row(
         modifier = Modifier
@@ -181,38 +186,55 @@ private fun PassphraseRow(
             .clip(shapes.small)
             .border(1.dp, colors.line, shapes.small)
             .background(colors.surfaceSunken)
-            .padding(start = 14.dp, end = 4.dp),
+            .padding(end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.weight(1f)) {
-            if (value.isEmpty()) {
-                Text(
-                    text = "Enter passphrase",
-                    style = typography.mono.copy(color = colors.textMute),
-                )
-            }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = typography.mono.copy(color = colors.text),
-                cursorBrush = SolidColor(colors.accent),
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    autoCorrect = false,
-                ),
-                visualTransformation = if (revealed) {
-                    VisualTransformation.None
-                } else {
-                    PasswordVisualTransformation()
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = typography.mono.copy(color = colors.text),
+            cursorBrush = SolidColor(colors.accent),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                autoCorrect = false,
+            ),
+            visualTransformation = if (revealed) {
+                VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .testTag("passphraseField")
+                .semantics {
+                    contentDescription = "Passphrase"
+                    password()
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { contentDescription = "Passphrase" },
-            )
-        }
+            decorationBox = { innerTextField ->
+                // The decoration stretches the field's tappable surface across
+                // the full 52dp row (a bare BasicTextField only accepts taps on
+                // its single text line), and the placeholder renders inside the
+                // field's decoration instead of as a sibling semantics node.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 14.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = "Enter passphrase",
+                            style = typography.mono.copy(color = colors.textMute),
+                        )
+                    }
+                    innerTextField()
+                }
+            },
+        )
         Spacer(modifier = Modifier.width(8.dp))
-        ShowHideToggle(revealed = revealed, onClick = onToggleReveal)
+        ShowHideToggle(revealed = revealed, onClick = { revealed = !revealed })
     }
 }
 
@@ -222,12 +244,17 @@ private fun ShowHideToggle(revealed: Boolean, onClick: () -> Unit) {
     val shapes = LocalVaultShapes.current
     val typography = LocalVaultTypography.current
     val label = if (revealed) "Hide" else "Show"
+    // 48dp minimum interactive area: plain foundation clickable gets no
+    // Material minimum-size enforcement, so the touch target must be sized
+    // explicitly (same invariant as ScreenHeader's BackButton).
     Box(
         modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(shapes.small)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(horizontal = 10.dp)
             .semantics { contentDescription = if (revealed) "Hide passphrase" else "Show passphrase" },
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
@@ -252,24 +279,24 @@ private fun CiphertextResult(
                 modifier = Modifier.testTag("ciphertext"),
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            AppButton(
-                text = "Copy",
-                onClick = onCopy,
-                variant = AppButtonVariant.Secondary,
-                leadingIcon = {
-                    Image(
-                        painter = rememberVectorPainter(AppIcons.Copy),
-                        contentDescription = null,
-                        colorFilter = ColorFilter.tint(colors.text),
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
-            )
-        }
+        // Same visual weight as HomeScreen's "Copy" (small, hug-content
+        // secondary button). The "Tag writer…" companion from the SIG-8 spec
+        // is intentionally absent — no tag-writer flow exists yet.
+        AppButton(
+            text = "Copy",
+            onClick = onCopy,
+            variant = AppButtonVariant.Secondary,
+            small = true,
+            fillMaxWidth = false,
+            leadingIcon = {
+                Image(
+                    painter = rememberVectorPainter(AppIcons.Copy),
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(colors.text),
+                    modifier = Modifier.size(16.dp),
+                )
+            },
+        )
         Text(
             text = "Only this phone's Nostr key can decrypt this. " +
                 "Write it to an NTAG213+ or YubiKey.",
