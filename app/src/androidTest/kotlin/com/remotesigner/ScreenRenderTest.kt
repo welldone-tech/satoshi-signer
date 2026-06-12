@@ -39,8 +39,8 @@ class ScreenRenderTest {
                 )
             }
         }
-        composeTestRule.onNodeWithText("Transaction Details").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Sign with Trezor").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Review transaction").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sign on Trezor").assertIsDisplayed()
     }
 
     @Test
@@ -56,8 +56,9 @@ class ScreenRenderTest {
                 )
             }
         }
-        composeTestRule.onNodeWithText("OP_RETURN:").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Your ad here - https://aads.com/").assertIsDisplayed()
+        composeTestRule.onNodeWithText("MEMO · OP_RETURN").assertIsDisplayed()
+        composeTestRule.onNodeWithText("\"Your ad here - https://aads.com/\"")
+            .assertIsDisplayed()
     }
 
     @Test
@@ -91,8 +92,8 @@ class ScreenRenderTest {
             }
         }
         // reviewState has description = null (default)
-        composeTestRule.onNodeWithText("Transaction Details").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Sign with Trezor").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Review transaction").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sign on Trezor").assertIsDisplayed()
         composeTestRule.onNodeWithText("Payment for server hosting — March 2026")
             .assertDoesNotExist()
     }
