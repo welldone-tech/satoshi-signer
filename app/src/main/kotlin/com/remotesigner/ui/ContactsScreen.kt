@@ -385,7 +385,9 @@ private fun ContactSheetBody(
     var fingerprint by remember(sheetKey) {
         mutableStateOf(existing?.fingerprints?.firstOrNull()?.fingerprint ?: "")
     }
-    val saveEnabled = name.trim().isNotEmpty() && npub.trim().isNotEmpty()
+    // npub is required for new cosigners, but optional when editing — contacts
+    // quick-added from Transaction Review have npub = null and must stay editable.
+    val saveEnabled = name.trim().isNotEmpty() && (!isNew || npub.trim().isNotEmpty())
     val fingerprintInvalid =
         fingerprint.isNotEmpty() && FingerprintValidator.normalize(fingerprint) == null
 

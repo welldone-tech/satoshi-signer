@@ -248,6 +248,29 @@ class ContactsScreenTest {
     }
 
     @Test
+    fun editSheet_contactWithoutNpub_canStillSave() {
+        var updatedId = 0L
+        var updatedLabel = ""
+        var updatedNpub: String? = "untouched"
+        renderScreen(
+            onUpdateContact = { id, label, npub ->
+                updatedId = id
+                updatedLabel = label
+                updatedNpub = npub
+            },
+        )
+        // Bob (id=2) was quick-added without an npub; renaming must not require one.
+        composeTestRule.onNodeWithTag("${CONTACT_CARD_TAG_PREFIX}2").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag(CONTACT_FIELD_NAME_TAG).performTextReplacement("Bob Renamed")
+        composeTestRule.onNodeWithText("Save").assertIsEnabled().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(2L, updatedId)
+        assertEquals("Bob Renamed", updatedLabel)
+        assertNull(updatedNpub)
+    }
+
+    @Test
     fun editSheet_saveCallsOnUpdateContact() {
         var updatedId = 0L
         var updatedLabel = ""
