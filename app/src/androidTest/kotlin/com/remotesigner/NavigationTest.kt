@@ -75,7 +75,7 @@ class NavigationTest {
         // not the raw progress message.
         state = TestFixtures.signingState
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Trezor Safe 3 · USB-C").assertIsDisplayed()
+        composeTestRule.onNodeWithText("TREZOR SAFE 3 · USB-C").assertIsDisplayed()
 
         // Transition to Result (complete)
         state = TestFixtures.resultComplete

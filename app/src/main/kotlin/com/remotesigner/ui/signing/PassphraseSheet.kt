@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.remotesigner.ui.components.AppButton
 import com.remotesigner.ui.components.AppButtonVariant
 import com.remotesigner.ui.components.Eyebrow
+import com.remotesigner.ui.components.SheetHandle
 import com.remotesigner.ui.icons.AppIcons
 import com.remotesigner.ui.theme.LocalVaultColors
 import com.remotesigner.ui.theme.LocalVaultShapes
@@ -54,6 +55,7 @@ fun PassphraseSheetContent(
     onModeChange: (PassphraseMode) -> Unit,
     phonePassphrase: String,
     onPhonePassphraseChange: (String) -> Unit,
+    onDeviceAvailable: Boolean,
     nfcAvailable: Boolean,
     nfcWaiting: Boolean,
     nfcError: String?,
@@ -79,13 +81,15 @@ fun PassphraseSheetContent(
         Spacer(modifier = Modifier.height(14.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ModeCard(
-                selected = mode == PassphraseMode.Trezor,
-                icon = AppIcons.Trezor,
-                label = "Type on Trezor",
-                sub = "On-device screen (safest).",
-                onClick = { onModeChange(PassphraseMode.Trezor) },
-            )
+            if (onDeviceAvailable) {
+                ModeCard(
+                    selected = mode == PassphraseMode.Trezor,
+                    icon = AppIcons.Trezor,
+                    label = "Type on Trezor",
+                    sub = "On-device screen (safest).",
+                    onClick = { onModeChange(PassphraseMode.Trezor) },
+                )
+            }
             ModeCard(
                 selected = mode == PassphraseMode.Phone,
                 icon = AppIcons.Keyboard,
@@ -118,10 +122,14 @@ fun PassphraseSheetContent(
 
         Spacer(modifier = Modifier.height(14.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // An empty phone passphrase is valid — it selects the default
+            // wallet — so Continue only requires a chosen mode. While an NFC
+            // scan is in flight Continue stays disabled so the 60s timeout
+            // window can't be restarted mid-scan.
             AppButton(
                 text = "Continue",
                 onClick = { mode?.let(onContinue) },
-                enabled = mode != null && (mode != PassphraseMode.Phone || phonePassphrase.isNotEmpty()),
+                enabled = mode != null && !(mode == PassphraseMode.Nfc && nfcWaiting),
                 modifier = Modifier.testTag("passphraseContinue"),
             )
             AppButton(
@@ -130,24 +138,6 @@ fun PassphraseSheetContent(
                 variant = AppButtonVariant.Ghost,
             )
         }
-    }
-}
-
-@Composable
-private fun SheetHandle() {
-    val colors = LocalVaultColors.current
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 36.dp, height = 4.dp)
-                .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
-                .background(colors.lineStrong),
-        )
     }
 }
 

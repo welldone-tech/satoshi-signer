@@ -69,6 +69,8 @@ class SigningStageTest {
             "Python: Please enter passphrase on your Trezor device.",
             "Python: Please enter PIN on your Trezor device.",
             "Python: Please confirm the action on your Trezor device.",
+            "Python: Warning shown on Trezor device — please review and confirm.",
+            "Python: Operation successful — please dismiss on your Trezor device.",
             "Python: Signing transaction — please confirm on your Trezor...",
         )
         for (message in devicePrompts) {
@@ -127,6 +129,35 @@ class SigningStageTest {
             SigningStage.Waiting,
             deriveStage("Connect Trezor via USB-C cable", hasPassphraseRequest = true, previousStage = null),
         )
+    }
+
+    @Test
+    fun deviceActionPrompt_confirmPrompts_useStandardCopy() {
+        // Confirmation prompts keep the sheet's standard confirm-outputs copy.
+        assertEquals(null, deviceActionPrompt("Python: Please confirm the output on your Trezor device."))
+        assertEquals(null, deviceActionPrompt("Python: Please confirm the transaction on your Trezor device."))
+        assertEquals(null, deviceActionPrompt("Python: Signing transaction — please confirm on your Trezor..."))
+        assertEquals(null, deviceActionPrompt("Python: Warning shown on Trezor device — please review and confirm."))
+    }
+
+    @Test
+    fun deviceActionPrompt_nonConfirmPrompts_shownVerbatim() {
+        // PIN / on-device passphrase prompts would be misdescribed by
+        // "Confirm each output" — surface the device's own instruction.
+        assertEquals(
+            "Please enter PIN on your Trezor device.",
+            deviceActionPrompt("Python: Please enter PIN on your Trezor device."),
+        )
+        assertEquals(
+            "Please enter passphrase on your Trezor device.",
+            deviceActionPrompt("Python: Please enter passphrase on your Trezor device."),
+        )
+    }
+
+    @Test
+    fun deviceActionPrompt_nonDeviceMessages_returnNull() {
+        assertEquals(null, deviceActionPrompt("Python: Preparing transaction..."))
+        assertEquals(null, deviceActionPrompt("Connect Trezor via USB-C cable"))
     }
 
     @Test

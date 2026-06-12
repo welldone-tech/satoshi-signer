@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -35,6 +36,25 @@ import com.remotesigner.ui.theme.LocalVaultColors
 import com.remotesigner.ui.theme.LocalVaultShapes
 
 const val BOTTOM_SHEET_SCRIM_TAG = "bottomSheetScrim"
+
+/** Drag-handle pill shown at the top of bottom-sheet content. */
+@Composable
+fun SheetHandle() {
+    val colors = LocalVaultColors.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 36.dp, height = 4.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(colors.lineStrong),
+        )
+    }
+}
 
 /**
  * Vault-styled modal sheet. Place it as the last child of a full-screen `Box`

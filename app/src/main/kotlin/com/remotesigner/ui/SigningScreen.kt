@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ import com.remotesigner.nfc.NfcReadResult
 import com.remotesigner.ui.components.AppButton
 import com.remotesigner.ui.components.AppButtonVariant
 import com.remotesigner.ui.components.BottomSheetOverlay
+import com.remotesigner.ui.components.Eyebrow
 import com.remotesigner.ui.components.Pill
 import com.remotesigner.ui.components.PillTone
 import com.remotesigner.ui.components.ScreenHeader
@@ -56,6 +58,7 @@ import com.remotesigner.ui.signing.TrezorConnection
 import com.remotesigner.ui.signing.TrezorStatusPanel
 import com.remotesigner.ui.signing.deriveStage
 import com.remotesigner.ui.signing.deriveTrezorConnection
+import com.remotesigner.ui.signing.deviceActionPrompt
 import com.remotesigner.ui.signing.pillCopy
 import com.remotesigner.ui.theme.LocalVaultColors
 import com.remotesigner.ui.theme.LocalVaultTypography
@@ -93,7 +96,10 @@ fun SigningScreen(
     BackHandler(onBack = onCancel)
 
     val hasPassphraseRequest = passphraseRequest != null
-    var stage by remember {
+    // Saveable (the stage enum is not sensitive, unlike the passphrase
+    // below): across activity recreation the accumulated stage must survive,
+    // or a marker-less progress message would re-derive as Waiting.
+    var stage by rememberSaveable {
         mutableStateOf(deriveStage(message, hasPassphraseRequest, previousStage = null))
     }
     LaunchedEffect(message, hasPassphraseRequest) {
@@ -108,25 +114,27 @@ fun SigningScreen(
         onCancel = onCancel,
     )
 
-    if (passphraseRequest != null) {
-        PassphraseBottomSheet(
-            request = passphraseRequest,
-            nfcAvailable = nfcAvailable,
-            nfcTagResult = nfcTagResult,
-            onStartNfcWaiting = onStartNfcWaiting,
-            onStopNfcWaiting = onStopNfcWaiting,
-            onClearNfcResult = onClearNfcResult,
+    // Both overlays stay composed so BottomSheetOverlay's enter/exit
+    // animations actually run on visibility changes.
+    PassphraseBottomSheet(
+        request = passphraseRequest,
+        nfcAvailable = nfcAvailable,
+        nfcTagResult = nfcTagResult,
+        onStartNfcWaiting = onStartNfcWaiting,
+        onStopNfcWaiting = onStopNfcWaiting,
+        onClearNfcResult = onClearNfcResult,
+    )
+    // Non-dismissible: past device confirmation the touch-reachable exits
+    // are the sheet's own "Cancel signing" button and system back.
+    BottomSheetOverlay(
+        visible = passphraseRequest == null && stage == SigningStage.Confirm,
+        onDismiss = null,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        ConfirmOnDeviceSheetContent(
+            onCancel = onCancel,
+            prompt = deviceActionPrompt(message),
         )
-    } else if (stage == SigningStage.Confirm) {
-        // Non-dismissible: the only way past device confirmation is acting on
-        // the Trezor or aborting the whole flow (back / "Cancel signing").
-        BottomSheetOverlay(
-            visible = true,
-            onDismiss = null,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            ConfirmOnDeviceSheetContent()
-        }
     }
 
     if (accountPathRequest != null) {
@@ -205,10 +213,7 @@ private fun DebugLogSection(log: String) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "Debug log",
-                    style = typography.eyebrow.copy(color = colors.textMute),
-                )
+                Eyebrow(text = "Debug log", color = colors.textMute)
                 TextButton(onClick = { copyToClipboard(context, "debug log", log, "Log copied") }) {
                     Text("Copy", fontSize = 12.sp, color = colors.textDim)
                 }
@@ -224,6 +229,43 @@ private fun DebugLogSection(log: String) {
 
 @Composable
 private fun PassphraseBottomSheet(
+    request: PassphraseRequest?,
+    nfcAvailable: Boolean,
+    nfcTagResult: NfcReadResult?,
+    onStartNfcWaiting: () -> Unit,
+    onStopNfcWaiting: () -> Unit,
+    onClearNfcResult: () -> Unit,
+) {
+    // Hold the last non-null request so the sheet content stays populated
+    // through the slide-out animation after the request clears.
+    var displayed by remember { mutableStateOf(request) }
+    LaunchedEffect(request) {
+        if (request != null) displayed = request
+    }
+
+    // Non-dismissible: a stray tap on the scrim must not cancel passphrase
+    // entry mid-signing — cancellation goes through the explicit Cancel
+    // button below.
+    BottomSheetOverlay(
+        visible = request != null,
+        onDismiss = null,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        displayed?.let { req ->
+            PassphraseSheetBody(
+                request = req,
+                nfcAvailable = nfcAvailable,
+                nfcTagResult = nfcTagResult,
+                onStartNfcWaiting = onStartNfcWaiting,
+                onStopNfcWaiting = onStopNfcWaiting,
+                onClearNfcResult = onClearNfcResult,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PassphraseSheetBody(
     request: PassphraseRequest,
     nfcAvailable: Boolean,
     nfcTagResult: NfcReadResult?,
@@ -234,18 +276,20 @@ private fun PassphraseBottomSheet(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
+    // Keyed on the request so one request's state (chosen mode, typed
+    // passphrase, NFC progress) can never leak into the next request.
     // Plain remember, never rememberSaveable: the typed passphrase (and the
     // mode that would restore alongside it) must not be serialized into the
     // saved-instance-state bundle, which Android persists to disk on process
     // death.
-    var mode by remember {
+    var mode by remember(request) {
         mutableStateOf<PassphraseMode?>(
             if (request.availableOnDevice) null else PassphraseMode.Phone
         )
     }
-    var phrase by remember { mutableStateOf("") }
-    var nfcWaiting by remember { mutableStateOf(false) }
-    var nfcError by remember { mutableStateOf<String?>(null) }
+    var phrase by remember(request) { mutableStateOf("") }
+    var nfcWaiting by remember(request) { mutableStateOf(false) }
+    var nfcError by remember(request) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(nfcWaiting) {
         if (nfcWaiting) {
@@ -277,46 +321,39 @@ private fun PassphraseBottomSheet(
         }
     }
 
-    // Non-dismissible: a stray tap on the scrim must not cancel passphrase
-    // entry mid-signing — cancellation goes through the explicit Cancel
-    // button below.
-    BottomSheetOverlay(
-        visible = true,
-        onDismiss = null,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        PassphraseSheetContent(
-            mode = mode,
-            onModeChange = { newMode ->
-                if (mode == PassphraseMode.Nfc && newMode != PassphraseMode.Nfc && nfcWaiting) {
-                    onStopNfcWaiting()
-                    nfcWaiting = false
+    PassphraseSheetContent(
+        mode = mode,
+        onModeChange = { newMode ->
+            if (nfcWaiting && newMode != PassphraseMode.Nfc) {
+                onStopNfcWaiting()
+                nfcWaiting = false
+            }
+            if (newMode != mode) nfcError = null
+            mode = newMode
+        },
+        phonePassphrase = phrase,
+        onPhonePassphraseChange = { phrase = it },
+        onDeviceAvailable = request.availableOnDevice,
+        nfcAvailable = nfcAvailable,
+        nfcWaiting = nfcWaiting,
+        nfcError = nfcError,
+        onContinue = { chosen ->
+            when (chosen) {
+                PassphraseMode.Trezor -> request.callback.submitPassphraseOnDevice()
+                // An empty phrase is valid: it selects the default wallet.
+                PassphraseMode.Phone -> request.callback.submitPassphrase(phrase)
+                PassphraseMode.Nfc -> if (!nfcWaiting) {
+                    nfcError = null
+                    nfcWaiting = true
+                    onStartNfcWaiting()
                 }
-                if (newMode != mode) nfcError = null
-                mode = newMode
-            },
-            phonePassphrase = phrase,
-            onPhonePassphraseChange = { phrase = it },
-            nfcAvailable = nfcAvailable,
-            nfcWaiting = nfcWaiting,
-            nfcError = nfcError,
-            onContinue = { chosen ->
-                when (chosen) {
-                    PassphraseMode.Trezor -> request.callback.submitPassphrase("")
-                    PassphraseMode.Phone -> request.callback.submitPassphrase(phrase)
-                    PassphraseMode.Nfc -> {
-                        nfcError = null
-                        nfcWaiting = true
-                        onStartNfcWaiting()
-                    }
-                }
-            },
-            onCancel = {
-                if (nfcWaiting) onStopNfcWaiting()
-                request.callback.cancel()
-            },
-        )
-    }
+            }
+        },
+        onCancel = {
+            if (nfcWaiting) onStopNfcWaiting()
+            request.callback.cancel()
+        },
+    )
 }
 
 @Composable

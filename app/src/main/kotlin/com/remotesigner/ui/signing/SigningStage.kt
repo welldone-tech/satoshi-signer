@@ -20,19 +20,38 @@ enum class TrezorConnection { Connected, Waiting, Disconnected }
  * Substrings that classify progress messages emitted by the Python side of
  * the signing flow. The producers own the contract:
  *
- *  - `trezor_ui.py button_request()` — every device-action prompt contains
- *    "on your Trezor" ("Please confirm the output on your Trezor device.",
- *    "Please enter passphrase on your Trezor device.", …).
+ *  - `trezor_ui.py button_request()` — every prompt mentions "Trezor device"
+ *    ("Please confirm the output on your Trezor device.", "Warning shown on
+ *    Trezor device — please review and confirm.", …).
  *  - `signer.py` — "Signing transaction — please confirm on your Trezor..."
  *    (matches [DEVICE_ACTION_MARKER]) and "Inserting signatures into PSBT..."
  *    (the post-confirmation phase, matches [INSERTING_SIGNATURES_MARKER]).
  *
  * Constants can't be shared across the language boundary, so
- * `SigningStageTest` pins every string the producers emit today — if a
- * Python message changes, that test is the tripwire.
+ * `SigningStageTest` (Kotlin) and `test_trezor_ui.py` (Python) pin every
+ * string the producers emit today — if a message changes, those tests are
+ * the tripwire.
  */
 private const val DEVICE_ACTION_MARKER = "on your Trezor"
+private const val DEVICE_PROMPT_MARKER = "Trezor device"
 private const val INSERTING_SIGNATURES_MARKER = "Inserting signatures"
+
+/** True when [message] is a prompt asking the user to act on the device's own screen. */
+fun isDeviceActionMessage(message: String): Boolean =
+    message.contains(DEVICE_ACTION_MARKER) || message.contains(DEVICE_PROMPT_MARKER)
+
+/**
+ * The device prompt to surface verbatim in the confirm sheet, or null when
+ * the standard confirm-outputs copy applies. Output/transaction confirmation
+ * prompts use the standard copy; everything else (enter PIN, enter
+ * passphrase on device, warnings the standard copy would misdescribe) is
+ * shown as-is, stripped of the log "Python: " prefix.
+ */
+fun deviceActionPrompt(message: String): String? {
+    if (!isDeviceActionMessage(message)) return null
+    val prompt = message.removePrefix("Python: ")
+    return if (prompt.contains("confirm", ignoreCase = true)) null else prompt
+}
 
 /**
  * Derive the current stage from the signals the existing data layer already
@@ -45,7 +64,7 @@ private const val INSERTING_SIGNATURES_MARKER = "Inserting signatures"
  *    ([SigningOrchestrator.MSG_CONNECT_TREZOR]) → `Waiting`.
  * 2. An open passphrase request → `Passphrase`.
  * 3. The device is waiting for a press on its own screen
- *    ([DEVICE_ACTION_MARKER]) → `Confirm`.
+ *    ([isDeviceActionMessage]) → `Confirm`.
  * 4. Signatures are being inserted into the PSBT
  *    ([INSERTING_SIGNATURES_MARKER]) → `Signing`.
  * 5. No signal in the message: hold the previous stage — in particular a
@@ -62,7 +81,7 @@ fun deriveStage(
 ): SigningStage {
     if (message.startsWith(SigningOrchestrator.MSG_CONNECT_TREZOR)) return SigningStage.Waiting
     if (hasPassphraseRequest) return SigningStage.Passphrase
-    if (message.contains(DEVICE_ACTION_MARKER)) return SigningStage.Confirm
+    if (isDeviceActionMessage(message)) return SigningStage.Confirm
     if (message.contains(INSERTING_SIGNATURES_MARKER)) return SigningStage.Signing
     return when (previousStage) {
         SigningStage.Passphrase, SigningStage.Confirm -> SigningStage.Confirm

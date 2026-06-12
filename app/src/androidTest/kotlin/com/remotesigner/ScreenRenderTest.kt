@@ -112,8 +112,9 @@ class ScreenRenderTest {
             }
         }
         composeTestRule.onNodeWithText("Signing").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Trezor Safe 3 · USB-C").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Stay offline").assertIsDisplayed()
+        // Eyebrow uppercases its text.
+        composeTestRule.onNodeWithText("TREZOR SAFE 3 · USB-C").assertIsDisplayed()
+        composeTestRule.onNodeWithText("STAY OFFLINE").assertIsDisplayed()
     }
 
     @Test
@@ -195,7 +196,7 @@ class ScreenRenderTest {
             }
         }
         composeTestRule.onNodeWithText("Show log").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Debug log").assertDoesNotExist()
+        composeTestRule.onNodeWithText("DEBUG LOG").assertDoesNotExist()
         composeTestRule.onNodeWithText(state.log).assertDoesNotExist()
     }
 
@@ -217,6 +218,7 @@ class ScreenRenderTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Hide log").assertIsDisplayed()
         composeTestRule.onNodeWithText("DEBUG LOG").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Copy").assertIsDisplayed()
         composeTestRule.onNodeWithText(state.log).assertIsDisplayed()
     }
 

@@ -129,6 +129,7 @@ class SigningScreenTest(private val darkTheme: Boolean) {
                 onModeChange = { modeState = it },
                 phonePassphrase = "",
                 onPhonePassphraseChange = {},
+                onDeviceAvailable = true,
                 nfcAvailable = true,
                 nfcWaiting = false,
                 nfcError = null,
@@ -162,6 +163,7 @@ class SigningScreenTest(private val darkTheme: Boolean) {
                 onModeChange = {},
                 phonePassphrase = "",
                 onPhonePassphraseChange = {},
+                onDeviceAvailable = true,
                 nfcAvailable = false,
                 nfcWaiting = false,
                 nfcError = null,
@@ -176,6 +178,72 @@ class SigningScreenTest(private val darkTheme: Boolean) {
     }
 
     @Test
+    fun passphraseSheetContent_hidesTrezorModeWhenOnDeviceUnavailable() {
+        setContent {
+            PassphraseSheetContent(
+                mode = PassphraseMode.Phone,
+                onModeChange = {},
+                phonePassphrase = "",
+                onPhonePassphraseChange = {},
+                onDeviceAvailable = false,
+                nfcAvailable = true,
+                nfcWaiting = false,
+                nfcError = null,
+                onContinue = {},
+                onCancel = {},
+            )
+        }
+        composeTestRule.onNodeWithText("Type on this phone").assertIsDisplayed()
+        val trezorShown = composeTestRule.onAllNodesWithText("Type on Trezor").fetchSemanticsNodes().size
+        assertTrue("On-device card must be hidden when firmware lacks it", trezorShown == 0)
+    }
+
+    @Test
+    fun passphraseSheetContent_phoneMode_emptyPassphraseIsSubmittable() {
+        // An empty passphrase selects the default wallet — Continue must not
+        // require text in the field.
+        var continued: PassphraseMode? = null
+        setContent {
+            PassphraseSheetContent(
+                mode = PassphraseMode.Phone,
+                onModeChange = {},
+                phonePassphrase = "",
+                onPhonePassphraseChange = {},
+                onDeviceAvailable = false,
+                nfcAvailable = false,
+                nfcWaiting = false,
+                nfcError = null,
+                onContinue = { continued = it },
+                onCancel = {},
+            )
+        }
+        composeTestRule.onNodeWithTag("passphraseContinue").assertIsEnabled()
+        composeTestRule.onNodeWithTag("passphraseContinue").performClick()
+        composeTestRule.runOnIdle {
+            assertTrue("Empty phone passphrase must submit", continued == PassphraseMode.Phone)
+        }
+    }
+
+    @Test
+    fun passphraseSheetContent_nfcWaiting_disablesContinue() {
+        setContent {
+            PassphraseSheetContent(
+                mode = PassphraseMode.Nfc,
+                onModeChange = {},
+                phonePassphrase = "",
+                onPhonePassphraseChange = {},
+                onDeviceAvailable = true,
+                nfcAvailable = true,
+                nfcWaiting = true,
+                nfcError = null,
+                onContinue = {},
+                onCancel = {},
+            )
+        }
+        composeTestRule.onNodeWithTag("passphraseContinue").assertIsNotEnabled()
+    }
+
+    @Test
     fun passphraseSheetContent_phoneMode_showsPassphraseField() {
         setContent {
             PassphraseSheetContent(
@@ -183,6 +251,7 @@ class SigningScreenTest(private val darkTheme: Boolean) {
                 onModeChange = {},
                 phonePassphrase = "hello",
                 onPhonePassphraseChange = {},
+                onDeviceAvailable = true,
                 nfcAvailable = true,
                 nfcWaiting = false,
                 nfcError = null,
@@ -201,6 +270,7 @@ class SigningScreenTest(private val darkTheme: Boolean) {
                 onModeChange = {},
                 phonePassphrase = "",
                 onPhonePassphraseChange = {},
+                onDeviceAvailable = true,
                 nfcAvailable = true,
                 nfcWaiting = true,
                 nfcError = null,
@@ -213,9 +283,33 @@ class SigningScreenTest(private val darkTheme: Boolean) {
 
     @Test
     fun confirmOnDeviceSheetContent_rendersWaitingCopy() {
-        setContent { ConfirmOnDeviceSheetContent() }
+        setContent { ConfirmOnDeviceSheetContent(onCancel = {}) }
         composeTestRule.onNodeWithText("Confirm each output on the device.").assertIsDisplayed()
         composeTestRule.onNodeWithText("Waiting for you to press the confirm button…").assertIsDisplayed()
+    }
+
+    @Test
+    fun confirmOnDeviceSheetContent_devicePromptShownVerbatim() {
+        setContent {
+            ConfirmOnDeviceSheetContent(
+                onCancel = {},
+                prompt = "Please enter PIN on your Trezor device.",
+            )
+        }
+        composeTestRule.onNodeWithText("Please enter PIN on your Trezor device.").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Waiting for you to finish on the device…").assertIsDisplayed()
+    }
+
+    @Test
+    fun confirmOnDeviceSheetContent_cancelIsReachable() {
+        // The sheet sits behind a tap-consuming scrim, so this button is the
+        // only touch-reachable abort during device confirmation.
+        var cancelled = false
+        setContent { ConfirmOnDeviceSheetContent(onCancel = { cancelled = true }) }
+        composeTestRule.onNodeWithText("Cancel signing").performClick()
+        composeTestRule.runOnIdle {
+            assertTrue("Cancel signing must invoke onCancel", cancelled)
+        }
     }
 
     @Test
