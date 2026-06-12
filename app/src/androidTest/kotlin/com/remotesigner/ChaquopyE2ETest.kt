@@ -74,9 +74,9 @@ class ChaquopyE2ETest {
         }
         val resultState = state as AppState.Result
         if (resultState.isComplete) {
-            composeTestRule.onNodeWithText("Transaction Signed").assertIsDisplayed()
+            composeTestRule.onNodeWithText("Transaction signed offline.").assertIsDisplayed()
         } else {
-            composeTestRule.onNodeWithText("Signature Added").assertIsDisplayed()
+            composeTestRule.onNodeWithText("Your share is signed.").assertIsDisplayed()
         }
         playbackBridge.assertConsumed()
     }
@@ -111,9 +111,9 @@ class ChaquopyE2ETest {
         }
         val resultState = state as AppState.Result
         if (resultState.isComplete) {
-            composeTestRule.onNodeWithText("Transaction Signed").assertIsDisplayed()
+            composeTestRule.onNodeWithText("Transaction signed offline.").assertIsDisplayed()
         } else {
-            composeTestRule.onNodeWithText("Signature Added").assertIsDisplayed()
+            composeTestRule.onNodeWithText("Your share is signed.").assertIsDisplayed()
         }
         playbackBridge.assertConsumed()
     }

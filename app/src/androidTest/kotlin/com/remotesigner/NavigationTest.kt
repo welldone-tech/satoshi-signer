@@ -53,7 +53,6 @@ class NavigationTest {
                         state = current,
                         onBroadcast = {},
                         onExportPsbt = {},
-                        onSavePsbt = {},
                         onHome = {},
                     )
                     is AppState.Error -> Unit
@@ -77,9 +76,10 @@ class NavigationTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("TREZOR SAFE 3 · USB-C").assertIsDisplayed()
 
-        // Transition to Result (complete)
+        // Transition to Result (complete; fixture carries a txid, so the
+        // Vault redesign renders the broadcast-stage hero)
         state = TestFixtures.resultComplete
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Transaction Signed").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Transaction broadcast.").assertIsDisplayed()
     }
 }

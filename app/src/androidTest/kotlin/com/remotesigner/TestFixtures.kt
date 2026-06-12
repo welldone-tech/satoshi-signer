@@ -169,21 +169,40 @@ object TestFixtures {
         log = "Opening USB connection...\nClaiming interface...\nPython: Parsing PSBT...\n",
     )
 
+    /** Single-sig, broadcast already happened (txid set; stage is derived
+     *  from `isComplete && txid != null`, not from `broadcastStatus`). */
     val resultComplete = AppState.Result(
         isComplete = true,
         txid = "a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1",
         rawHex = "01000000000101deadbeef00000000001976a914abc123def456abc123def456abc123def456abc12388ac00000000",
+        amountSats = 5_000_000L,
+        feeSats = 2_100L,
     )
 
+    /** Single-sig, signed but not yet broadcast (mainnet). */
+    val resultSignedMainnet = AppState.Result(
+        isComplete = true,
+        txid = null,
+        rawHex = "01000000000101deadbeefabcdef",
+        amountSats = 5_000_000L,
+        feeSats = 2_100L,
+    )
+
+    /** Multisig, your share signed — awaiting cosigners. */
     val resultPartial = AppState.Result(
         isComplete = false,
         updatedPsbt = byteArrayOf(0x70, 0x73, 0x62, 0x74, 0xff.toByte()),
+        amountSats = 5_000_000L,
+        feeSats = 2_100L,
     )
 
-    val resultCompleteTestnet = AppState.Result(
+    /** Single-sig, signed but not yet broadcast on testnet — exposes Testnet4/3/Signet. */
+    val resultSignedTestnet = AppState.Result(
         isComplete = true,
         rawHex = "0200000001deadbeef",
         network = "test",
+        amountSats = 5_000_000L,
+        feeSats = 2_100L,
     )
 
     val errorState = AppState.Error(message = "USB device not found")

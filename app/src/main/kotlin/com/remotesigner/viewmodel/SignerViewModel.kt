@@ -49,6 +49,8 @@ class SignerViewModel(
     private var currentPsbtBytes: ByteArray? = null
     private var currentNetwork: String = "main"
     private var currentDescription: String? = null
+    private var currentAmountSats: Long? = null
+    private var currentFeeSats: Long? = null
     private var signingJob: Job? = null
     val passphraseRequest: StateFlow<PassphraseRequest?> = signingOrchestrator.passphraseRequest
     val accountPathRequest: StateFlow<AccountPathRequest?> = signingOrchestrator.accountPathRequest
@@ -139,11 +141,16 @@ class SignerViewModel(
         if (item.status != InboxStatus.SIGNED && item.status != InboxStatus.BROADCAST) return
         currentSigningInboxId = item.id
         currentPsbtBytes = item.psbtBytes
+        // The inbox entity doesn't persist parsed amount/fee — clear the
+        // stash so the Result's Amount/Fee rows hide cleanly instead of
+        // surfacing values from a previously-parsed PSBT.
+        currentAmountSats = null
+        currentFeeSats = null
         _state.value = AppState.Result(
             isComplete = true,
             rawHex = item.rawHex,
             txid = item.txid,
-            broadcastStatus = if (item.txid != null) "Broadcast successful" else null,
+            broadcastStatus = if (item.txid != null) BroadcastStatus.SUCCESS else null,
             network = item.network,
         )
     }
@@ -177,6 +184,8 @@ class SignerViewModel(
             currentNetwork = result.network
 
             val totalSent = result.outputs.filter { !it.isChange }.sumOf { it.amount }
+            currentAmountSats = totalSent
+            currentFeeSats = result.fee
             val signers = contactRepository.enrichSigners(result.signers)
 
             val warnings = mutableListOf<String>()
@@ -262,6 +271,8 @@ class SignerViewModel(
                     isComplete = true,
                     rawHex = result.rawHex,
                     network = result.network,
+                    amountSats = currentAmountSats,
+                    feeSats = currentFeeSats,
                 )
             }
             is SigningResult.Partial -> {
@@ -269,6 +280,8 @@ class SignerViewModel(
                     isComplete = false,
                     updatedPsbt = result.updatedPsbtBytes,
                     network = result.network,
+                    amountSats = currentAmountSats,
+                    feeSats = currentFeeSats,
                 )
             }
             is SigningResult.Cancelled -> {
@@ -296,7 +309,7 @@ class SignerViewModel(
         val rawHex = (_state.value as? AppState.Result)?.rawHex ?: return
 
         _state.update { state ->
-            if (state is AppState.Result) state.copy(broadcastStatus = "Broadcasting...")
+            if (state is AppState.Result) state.copy(broadcastStatus = BroadcastStatus.IN_FLIGHT)
             else state
         }
 
@@ -310,7 +323,7 @@ class SignerViewModel(
                     _state.update { state ->
                         if (state is AppState.Result) state.copy(
                             txid = result.txid,
-                            broadcastStatus = "Broadcast successful",
+                            broadcastStatus = BroadcastStatus.SUCCESS,
                             network = targetNetwork,
                         ) else state
                     }
@@ -321,14 +334,14 @@ class SignerViewModel(
                 } else {
                     _state.update { state ->
                         if (state is AppState.Result) state.copy(
-                            broadcastStatus = "Broadcast failed: ${result.message}",
+                            broadcastStatus = "${BroadcastStatus.FAILED_PREFIX}: ${result.message}",
                         ) else state
                     }
                 }
             } catch (e: Exception) {
                 _state.update { state ->
                     if (state is AppState.Result) state.copy(
-                        broadcastStatus = "Broadcast failed: ${e.message}",
+                        broadcastStatus = "${BroadcastStatus.FAILED_PREFIX}: ${e.message}",
                     ) else state
                 }
             }
@@ -427,6 +440,8 @@ class SignerViewModel(
         }
         currentPsbtBytes = null
         currentDescription = null
+        currentAmountSats = null
+        currentFeeSats = null
         _state.value = AppState.Home
     }
 }
