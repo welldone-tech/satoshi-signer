@@ -485,7 +485,7 @@ class ScreenRenderTest {
         composeTestRule.setContent {
             SatoshiSignerTheme {
                 ResultScreen(
-                    state = TestFixtures.resultCompleteTestnet,
+                    state = TestFixtures.resultSignedTestnet,
                     onBroadcast = {},
                     onExportPsbt = {},
                     onHome = {},
@@ -590,6 +590,42 @@ class ScreenRenderTest {
         org.junit.Assert.assertEquals(
             "Broadcast button must be disabled while a broadcast is in flight",
             0, broadcastCalls,
+        )
+    }
+
+    @Test
+    fun resultScreen_differentResult_resetsBroadcastLatch() {
+        // The clicked-latch is remember-keyed on (rawHex, txid); showing a
+        // different transaction through the same composable instance must
+        // re-enable the primary CTA — codex review round 2.
+        val stateHolder = mutableStateOf(TestFixtures.resultSignedMainnet)
+        var broadcastCalls = 0
+        composeTestRule.setContent {
+            SatoshiSignerTheme {
+                ResultScreen(
+                    state = stateHolder.value,
+                    onBroadcast = { broadcastCalls++ },
+                    onExportPsbt = {},
+                    onHome = {},
+                )
+            }
+        }
+        composeTestRule.onNodeWithText("Broadcast to Bitcoin network").performClick()
+        composeTestRule.waitForIdle()
+        org.junit.Assert.assertEquals(1, broadcastCalls)
+
+        // A different signed transaction arrives (different rawHex).
+        composeTestRule.runOnUiThread {
+            stateHolder.value = TestFixtures.resultSignedMainnet.copy(
+                rawHex = "02000000000101cafebabe",
+            )
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Broadcast to Bitcoin network").performClick()
+        composeTestRule.waitForIdle()
+        org.junit.Assert.assertEquals(
+            "Latch must reset for a different transaction",
+            2, broadcastCalls,
         )
     }
 

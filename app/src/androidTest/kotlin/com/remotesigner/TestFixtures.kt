@@ -197,7 +197,7 @@ object TestFixtures {
     )
 
     /** Single-sig, signed but not yet broadcast on testnet — exposes Testnet4/3/Signet. */
-    val resultCompleteTestnet = AppState.Result(
+    val resultSignedTestnet = AppState.Result(
         isComplete = true,
         rawHex = "0200000001deadbeef",
         network = "test",

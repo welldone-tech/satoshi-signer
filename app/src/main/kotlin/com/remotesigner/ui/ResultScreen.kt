@@ -316,7 +316,9 @@ private fun ActionButtons(
     onCopyText: (label: String, text: String) -> Unit,
     onOpenMempool: (txid: String) -> Unit,
 ) {
-    var broadcastClicked by remember { mutableStateOf(false) }
+    // Keyed on the transaction identity so the latch resets if this
+    // composable instance is ever reused for a different result.
+    var broadcastClicked by remember(state.rawHex, state.txid) { mutableStateOf(false) }
     val broadcastFailed = BroadcastStatus.isFailure(state.broadcastStatus)
     val broadcasting = BroadcastStatus.isInFlight(state.broadcastStatus)
     val canBroadcast = (!broadcastClicked || broadcastFailed) && !broadcasting
