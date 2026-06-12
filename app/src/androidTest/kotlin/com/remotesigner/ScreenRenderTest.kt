@@ -3,6 +3,7 @@ package com.remotesigner
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -20,6 +21,7 @@ import com.remotesigner.ui.TransactionReviewScreen
 import com.remotesigner.ui.theme.SatoshiSignerTheme
 import org.junit.Rule
 import org.junit.Test
+
 class ScreenRenderTest {
 
     @get:Rule
@@ -130,8 +132,8 @@ class ScreenRenderTest {
                 )
             }
         }
-        // Header title
-        composeTestRule.onNodeWithText("Signed").assertIsDisplayed()
+        // "Signed" appears exactly twice: header title + Status row value.
+        composeTestRule.onAllNodesWithText("Signed").assertCountEquals(2)
         // Eyebrow (uppercased) + display title + subhead
         composeTestRule.onNodeWithText("SIGNATURE COMPLETE").assertIsDisplayed()
         composeTestRule.onNodeWithText("Transaction signed offline.").assertIsDisplayed()
@@ -158,7 +160,8 @@ class ScreenRenderTest {
                 )
             }
         }
-        composeTestRule.onNodeWithText("Broadcast").assertIsDisplayed()
+        // "Broadcast" appears exactly twice: header title + Status row value.
+        composeTestRule.onAllNodesWithText("Broadcast").assertCountEquals(2)
         composeTestRule.onNodeWithText("LIVE ON THE NETWORK").assertIsDisplayed()
         composeTestRule.onNodeWithText("Transaction broadcast.").assertIsDisplayed()
         composeTestRule.onNodeWithText(
