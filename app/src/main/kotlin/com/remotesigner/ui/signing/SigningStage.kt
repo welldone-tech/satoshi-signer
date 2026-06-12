@@ -1,5 +1,7 @@
 package com.remotesigner.ui.signing
 
+import com.remotesigner.bridge.SigningOrchestrator
+
 /**
  * Stages of the signing flow surfaced by the redesigned screen. Maps the
  * prototype's `passphrase | confirm | signing | done` plus a `waiting` state
@@ -15,36 +17,58 @@ enum class SigningStage { Waiting, Passphrase, Confirm, Signing }
 enum class TrezorConnection { Connected, Waiting, Disconnected }
 
 /**
+ * Substrings that classify progress messages emitted by the Python side of
+ * the signing flow. The producers own the contract:
+ *
+ *  - `trezor_ui.py button_request()` — every device-action prompt contains
+ *    "on your Trezor" ("Please confirm the output on your Trezor device.",
+ *    "Please enter passphrase on your Trezor device.", …).
+ *  - `signer.py` — "Signing transaction — please confirm on your Trezor..."
+ *    (matches [DEVICE_ACTION_MARKER]) and "Inserting signatures into PSBT..."
+ *    (the post-confirmation phase, matches [INSERTING_SIGNATURES_MARKER]).
+ *
+ * Constants can't be shared across the language boundary, so
+ * `SigningStageTest` pins every string the producers emit today — if a
+ * Python message changes, that test is the tripwire.
+ */
+private const val DEVICE_ACTION_MARKER = "on your Trezor"
+private const val INSERTING_SIGNATURES_MARKER = "Inserting signatures"
+
+/**
  * Derive the current stage from the signals the existing data layer already
  * surfaces (`AppState.Signing.message` + `passphraseRequest`). [previousStage]
- * is the stage we returned on the previous tick — used to disambiguate the
- * `confirm` and `signing` stages, both of which appear *after* a passphrase
- * request has been cleared.
+ * is the stage we returned on the previous tick — used to hold position when
+ * the current message carries no stage signal of its own.
  *
  * Rules (first match wins):
- * 1. While the orchestrator is still asking the user to plug the Trezor in,
- *    the `Connect Trezor via USB-C cable` progress message is set → `Waiting`.
+ * 1. The orchestrator is asking the user to plug the Trezor in
+ *    ([SigningOrchestrator.MSG_CONNECT_TREZOR]) → `Waiting`.
  * 2. An open passphrase request → `Passphrase`.
- * 3. After a passphrase has been entered but the active signing has not yet
- *    been announced, the device is asking the user to confirm outputs →
- *    `Confirm`.
- * 4. Otherwise we are mid-signing → `Signing`.
+ * 3. The device is waiting for a press on its own screen
+ *    ([DEVICE_ACTION_MARKER]) → `Confirm`.
+ * 4. Signatures are being inserted into the PSBT
+ *    ([INSERTING_SIGNATURES_MARKER]) → `Signing`.
+ * 5. No signal in the message: hold the previous stage — in particular a
+ *    stale message right after the passphrase request clears must not skip
+ *    the `Confirm` stage. With no previous stage either (initialization
+ *    messages like "Opening USB connection...") default to `Waiting`:
+ *    claiming "Signing…" before the device is even open would lie to the
+ *    user about what the secure element is doing.
  */
 fun deriveStage(
     message: String,
     hasPassphraseRequest: Boolean,
     previousStage: SigningStage?,
 ): SigningStage {
-    if (message.startsWith("Connect Trezor")) return SigningStage.Waiting
+    if (message.startsWith(SigningOrchestrator.MSG_CONNECT_TREZOR)) return SigningStage.Waiting
     if (hasPassphraseRequest) return SigningStage.Passphrase
-    val signingStarted = message.contains("Signing", ignoreCase = true) ||
-        message.contains("Sign tx", ignoreCase = true) ||
-        message.contains("signature", ignoreCase = true)
-    if (signingStarted) return SigningStage.Signing
-    if (previousStage == SigningStage.Passphrase || previousStage == SigningStage.Confirm) {
-        return SigningStage.Confirm
+    if (message.contains(DEVICE_ACTION_MARKER)) return SigningStage.Confirm
+    if (message.contains(INSERTING_SIGNATURES_MARKER)) return SigningStage.Signing
+    return when (previousStage) {
+        SigningStage.Passphrase, SigningStage.Confirm -> SigningStage.Confirm
+        SigningStage.Signing -> SigningStage.Signing
+        SigningStage.Waiting, null -> SigningStage.Waiting
     }
-    return SigningStage.Signing
 }
 
 fun deriveTrezorConnection(stage: SigningStage): TrezorConnection = when (stage) {

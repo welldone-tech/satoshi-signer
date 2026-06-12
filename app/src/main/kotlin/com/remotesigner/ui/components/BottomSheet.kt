@@ -44,6 +44,11 @@ const val BOTTOM_SHEET_SCRIM_TAG = "bottomSheetScrim"
  * Dismissal: scrim tap and system back both call [onDismiss]. The sheet body
  * consumes taps so touches inside it never reach the scrim.
  *
+ * [onDismiss] null makes the sheet non-dismissible: the scrim still consumes
+ * taps (nothing behind it stays clickable) but carries no action and no
+ * button semantics, and system back is not intercepted. Used by the signing
+ * sheets, where dismissal must be an explicit choice rather than a stray tap.
+ *
  * Known limitation: the overlay lives in the host window (no Popup), so
  * TalkBack can still traverse content behind the open sheet. Full modality
  * needs a Popup/Dialog rewrite, which requires on-device validation.
@@ -51,32 +56,37 @@ const val BOTTOM_SHEET_SCRIM_TAG = "bottomSheetScrim"
 @Composable
 fun BottomSheetOverlay(
     visible: Boolean,
-    onDismiss: () -> Unit,
+    onDismiss: (() -> Unit)?,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     val colors = LocalVaultColors.current
     val shapes = LocalVaultShapes.current
     val noIndication = remember { MutableInteractionSource() }
-    BackHandler(enabled = visible, onBack = onDismiss)
+    BackHandler(enabled = visible && onDismiss != null) { onDismiss?.invoke() }
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = visible,
             enter = fadeIn(animationSpec = tweenFade()),
             exit = fadeOut(animationSpec = tweenFade()),
         ) {
+            val scrimInteraction = if (onDismiss != null) {
+                Modifier.clickable(
+                    interactionSource = noIndication,
+                    indication = null,
+                    role = Role.Button,
+                    onClickLabel = "Dismiss",
+                    onClick = onDismiss,
+                )
+            } else {
+                Modifier.pointerInput(Unit) { detectTapGestures { } }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag(BOTTOM_SHEET_SCRIM_TAG)
                     .background(Color.Black.copy(alpha = 0.55f))
-                    .clickable(
-                        interactionSource = noIndication,
-                        indication = null,
-                        role = Role.Button,
-                        onClickLabel = "Dismiss",
-                        onClick = onDismiss,
-                    ),
+                    .then(scrimInteraction),
             )
         }
         AnimatedVisibility(

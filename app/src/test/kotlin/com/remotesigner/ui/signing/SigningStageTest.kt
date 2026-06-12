@@ -3,10 +3,17 @@ package com.remotesigner.ui.signing
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+/**
+ * Pins the message contract between the signing producers and [deriveStage].
+ * The string literals below are exact copies of what the producers emit
+ * today — `SignerViewModel`, `SigningOrchestrator` (Kotlin) and `signer.py`,
+ * `trezor_ui.py` (Python, surfaced with a "Python: " prefix). If one of
+ * those strings changes, the matching test here must change with it.
+ */
 class SigningStageTest {
 
     @Test
-    fun waitingMessage_returnsWaiting() {
+    fun connectTrezorMessage_returnsWaiting() {
         assertEquals(
             SigningStage.Waiting,
             deriveStage("Connect Trezor via USB-C cable", hasPassphraseRequest = false, previousStage = null),
@@ -17,50 +24,95 @@ class SigningStageTest {
     fun passphraseRequestSet_returnsPassphrase() {
         assertEquals(
             SigningStage.Passphrase,
-            deriveStage("Python: get_passphrase", hasPassphraseRequest = true, previousStage = SigningStage.Waiting),
+            deriveStage("Python: Reading device fingerprint...", hasPassphraseRequest = true, previousStage = SigningStage.Waiting),
         )
     }
 
     @Test
-    fun afterPassphrase_beforeSigning_returnsConfirm() {
+    fun initializationMessages_withoutContext_returnWaiting() {
+        // Never claim "Signing…" while the USB stack is still coming up —
+        // these are every pre-passphrase message the producers emit today.
+        val initMessages = listOf(
+            "Connecting to Trezor...", // SignerViewModel initial (file-picker path)
+            "Signing...", // SignerViewModel initial (inbox path)
+            "Opening USB connection...",
+            "Claiming interface & finding endpoints...",
+            "USB bridge opened OK",
+            "Starting Python signing (network=test)...",
+            "Python: Parsing PSBT...",
+            "Python: Connecting to Trezor...",
+            "Python: Reading device fingerprint...",
+            "Python: Checking derivation paths...",
+            "Python: Preparing transaction...",
+        )
+        for (message in initMessages) {
+            assertEquals(
+                "expected Waiting for: $message",
+                SigningStage.Waiting,
+                deriveStage(message, hasPassphraseRequest = false, previousStage = null),
+            )
+            assertEquals(
+                "expected Waiting for: $message",
+                SigningStage.Waiting,
+                deriveStage(message, hasPassphraseRequest = false, previousStage = SigningStage.Waiting),
+            )
+        }
+    }
+
+    @Test
+    fun deviceActionPrompts_returnConfirm() {
+        // trezor_ui.py button_request() + signer.py sign confirmation — every
+        // prompt that needs a press on the device's own screen.
+        val devicePrompts = listOf(
+            "Python: Please confirm the output on your Trezor device.",
+            "Python: Please confirm the transaction on your Trezor device.",
+            "Python: Please enter passphrase on your Trezor device.",
+            "Python: Please enter PIN on your Trezor device.",
+            "Python: Please confirm the action on your Trezor device.",
+            "Python: Signing transaction — please confirm on your Trezor...",
+        )
+        for (message in devicePrompts) {
+            assertEquals(
+                "expected Confirm for: $message",
+                SigningStage.Confirm,
+                deriveStage(message, hasPassphraseRequest = false, previousStage = SigningStage.Passphrase),
+            )
+        }
+    }
+
+    @Test
+    fun staleMessageAfterPassphraseCleared_doesNotSkipConfirm() {
+        // Regression (codex review): the moment the passphrase request
+        // clears, the last progress message is stale ("Reading device
+        // fingerprint...", or even the initial "Signing..."). The stage must
+        // move to Confirm, not jump straight to Signing.
         assertEquals(
             SigningStage.Confirm,
-            deriveStage("Python: TxAck", hasPassphraseRequest = false, previousStage = SigningStage.Passphrase),
+            deriveStage("Signing...", hasPassphraseRequest = false, previousStage = SigningStage.Passphrase),
         )
-    }
-
-    @Test
-    fun confirmStaysWhenStillConfirming() {
         assertEquals(
             SigningStage.Confirm,
-            deriveStage("Python: TxAck output 2", hasPassphraseRequest = false, previousStage = SigningStage.Confirm),
+            deriveStage("Python: Reading device fingerprint...", hasPassphraseRequest = false, previousStage = SigningStage.Passphrase),
         )
     }
 
     @Test
-    fun signingMessage_returnsSigning() {
+    fun confirmHolds_untilSignaturesAreInserted() {
+        assertEquals(
+            SigningStage.Confirm,
+            deriveStage("Python: Checking derivation paths...", hasPassphraseRequest = false, previousStage = SigningStage.Confirm),
+        )
         assertEquals(
             SigningStage.Signing,
-            deriveStage("Signing...", hasPassphraseRequest = false, previousStage = SigningStage.Confirm),
+            deriveStage("Python: Inserting signatures into PSBT...", hasPassphraseRequest = false, previousStage = SigningStage.Confirm),
         )
     }
 
     @Test
-    fun firstTick_withSigningMessage_returnsSigning() {
+    fun signingHolds_onUnknownMessage() {
         assertEquals(
             SigningStage.Signing,
-            deriveStage("Signing...", hasPassphraseRequest = false, previousStage = null),
-        )
-    }
-
-    @Test
-    fun firstTick_unknownMessage_returnsSigning() {
-        // Without prior context and no passphrase request, default to "signing"
-        // so the screen never gets stuck on an animated confirm sheet without a
-        // matching device prompt.
-        assertEquals(
-            SigningStage.Signing,
-            deriveStage("Opening USB connection...", hasPassphraseRequest = false, previousStage = null),
+            deriveStage("Python: some future progress message", hasPassphraseRequest = false, previousStage = SigningStage.Signing),
         )
     }
 

@@ -57,7 +57,7 @@ fun PassphraseSheetContent(
     nfcAvailable: Boolean,
     nfcWaiting: Boolean,
     nfcError: String?,
-    onContinue: () -> Unit,
+    onContinue: (PassphraseMode) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -120,7 +120,7 @@ fun PassphraseSheetContent(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AppButton(
                 text = "Continue",
-                onClick = onContinue,
+                onClick = { mode?.let(onContinue) },
                 enabled = mode != null && (mode != PassphraseMode.Phone || phonePassphrase.isNotEmpty()),
                 modifier = Modifier.testTag("passphraseContinue"),
             )

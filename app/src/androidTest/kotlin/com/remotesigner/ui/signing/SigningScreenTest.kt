@@ -1,11 +1,25 @@
 package com.remotesigner.ui.signing
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.Modifier
+import com.remotesigner.ui.components.BOTTOM_SHEET_SCRIM_TAG
+import com.remotesigner.ui.components.BottomSheetOverlay
 import com.remotesigner.ui.theme.SatoshiSignerTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -107,8 +121,9 @@ class SigningScreenTest(private val darkTheme: Boolean) {
 
     @Test
     fun passphraseSheetContent_continueDisabledUntilModeChosen() {
-        var modeState: PassphraseMode? = null
+        var continued: PassphraseMode? = null
         setContent {
+            var modeState by remember { mutableStateOf<PassphraseMode?>(null) }
             PassphraseSheetContent(
                 mode = modeState,
                 onModeChange = { modeState = it },
@@ -117,14 +132,26 @@ class SigningScreenTest(private val darkTheme: Boolean) {
                 nfcAvailable = true,
                 nfcWaiting = false,
                 nfcError = null,
-                onContinue = { fail("Continue should be disabled without a mode") },
+                onContinue = { continued = it },
                 onCancel = {},
             )
         }
-        composeTestRule.onNodeWithTag("passphraseContinue").assertIsDisplayed()
         composeTestRule.onNodeWithText("Type on Trezor").assertIsDisplayed()
         composeTestRule.onNodeWithText("Type on this phone").assertIsDisplayed()
         composeTestRule.onNodeWithText("Tap an NFC tag").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("passphraseContinue").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("passphraseContinue").performClick()
+        composeTestRule.runOnIdle {
+            assertTrue("Continue must be a no-op without a mode", continued == null)
+        }
+
+        composeTestRule.onNodeWithText("Type on Trezor").performClick()
+        composeTestRule.onNodeWithTag("passphraseContinue").assertIsEnabled()
+        composeTestRule.onNodeWithTag("passphraseContinue").performClick()
+        composeTestRule.runOnIdle {
+            assertTrue("Continue must report the chosen mode", continued == PassphraseMode.Trezor)
+        }
     }
 
     @Test
@@ -191,5 +218,29 @@ class SigningScreenTest(private val darkTheme: Boolean) {
         composeTestRule.onNodeWithText("Waiting for you to press the confirm button…").assertIsDisplayed()
     }
 
-    private fun fail(message: String): Nothing = throw AssertionError(message)
+    @Test
+    fun bottomSheetOverlay_nonDismissible_scrimConsumesTapWithoutActing() {
+        // Regression for the signing sheets: a stray tap on the scrim must
+        // neither dismiss/cancel anything nor leak through to UI behind the
+        // overlay.
+        var leakedThrough = false
+        setContent {
+            Box {
+                Text(
+                    text = "Behind the scrim",
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable { leakedThrough = true },
+                )
+                BottomSheetOverlay(visible = true, onDismiss = null) {
+                    Text("Sheet content")
+                }
+            }
+        }
+        composeTestRule.onNodeWithTag(BOTTOM_SHEET_SCRIM_TAG).performClick()
+        composeTestRule.runOnIdle {
+            assertTrue("Scrim must consume the tap", !leakedThrough)
+        }
+        composeTestRule.onNodeWithText("Sheet content").assertIsDisplayed()
+    }
 }

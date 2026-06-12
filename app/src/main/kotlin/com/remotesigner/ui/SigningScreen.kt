@@ -29,7 +29,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,17 +92,17 @@ fun SigningScreen(
 
     BackHandler(onBack = onCancel)
 
-    var stage by rememberSaveable { mutableStateOf<SigningStage?>(null) }
-    val nextStage = deriveStage(
-        message = message,
-        hasPassphraseRequest = passphraseRequest != null,
-        previousStage = stage,
-    )
-    stage = nextStage
-    val connection = deriveTrezorConnection(nextStage)
+    val hasPassphraseRequest = passphraseRequest != null
+    var stage by remember {
+        mutableStateOf(deriveStage(message, hasPassphraseRequest, previousStage = null))
+    }
+    LaunchedEffect(message, hasPassphraseRequest) {
+        stage = deriveStage(message, hasPassphraseRequest, previousStage = stage)
+    }
+    val connection = deriveTrezorConnection(stage)
 
     SigningScaffold(
-        stage = nextStage,
+        stage = stage,
         connection = connection,
         log = log,
         onCancel = onCancel,
@@ -118,10 +117,12 @@ fun SigningScreen(
             onStopNfcWaiting = onStopNfcWaiting,
             onClearNfcResult = onClearNfcResult,
         )
-    } else if (nextStage == SigningStage.Confirm) {
+    } else if (stage == SigningStage.Confirm) {
+        // Non-dismissible: the only way past device confirmation is acting on
+        // the Trezor or aborting the whole flow (back / "Cancel signing").
         BottomSheetOverlay(
             visible = true,
-            onDismiss = {},
+            onDismiss = null,
             modifier = Modifier.fillMaxSize(),
         ) {
             ConfirmOnDeviceSheetContent()
@@ -233,12 +234,16 @@ private fun PassphraseBottomSheet(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
-    var mode by rememberSaveable {
+    // Plain remember, never rememberSaveable: the typed passphrase (and the
+    // mode that would restore alongside it) must not be serialized into the
+    // saved-instance-state bundle, which Android persists to disk on process
+    // death.
+    var mode by remember {
         mutableStateOf<PassphraseMode?>(
             if (request.availableOnDevice) null else PassphraseMode.Phone
         )
     }
-    var phrase by rememberSaveable { mutableStateOf("") }
+    var phrase by remember { mutableStateOf("") }
     var nfcWaiting by remember { mutableStateOf(false) }
     var nfcError by remember { mutableStateOf<String?>(null) }
 
@@ -272,12 +277,12 @@ private fun PassphraseBottomSheet(
         }
     }
 
+    // Non-dismissible: a stray tap on the scrim must not cancel passphrase
+    // entry mid-signing — cancellation goes through the explicit Cancel
+    // button below.
     BottomSheetOverlay(
         visible = true,
-        onDismiss = {
-            if (nfcWaiting) onStopNfcWaiting()
-            request.callback.cancel()
-        },
+        onDismiss = null,
         modifier = Modifier.fillMaxSize(),
     ) {
         PassphraseSheetContent(
@@ -287,6 +292,7 @@ private fun PassphraseBottomSheet(
                     onStopNfcWaiting()
                     nfcWaiting = false
                 }
+                if (newMode != mode) nfcError = null
                 mode = newMode
             },
             phonePassphrase = phrase,
@@ -294,8 +300,8 @@ private fun PassphraseBottomSheet(
             nfcAvailable = nfcAvailable,
             nfcWaiting = nfcWaiting,
             nfcError = nfcError,
-            onContinue = {
-                when (mode) {
+            onContinue = { chosen ->
+                when (chosen) {
                     PassphraseMode.Trezor -> request.callback.submitPassphrase("")
                     PassphraseMode.Phone -> request.callback.submitPassphrase(phrase)
                     PassphraseMode.Nfc -> {
@@ -303,7 +309,6 @@ private fun PassphraseBottomSheet(
                         nfcWaiting = true
                         onStartNfcWaiting()
                     }
-                    null -> {}
                 }
             },
             onCancel = {
