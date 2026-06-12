@@ -30,15 +30,21 @@ class TrezorUsbManager(private val context: Context) {
         return usbManager.hasPermission(device)
     }
 
-    fun requestPermission(device: UsbDevice, callback: (Boolean) -> Unit) {
+    internal fun permissionPendingIntent(): PendingIntent {
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             PendingIntent.FLAG_MUTABLE
         } else {
             0
         }
-        val permissionIntent = PendingIntent.getBroadcast(
-            context, 0, Intent(ACTION_USB_PERMISSION), flags
+        // Android 14+ rejects mutable PendingIntents wrapping implicit intents;
+        // FLAG_MUTABLE is still required so UsbManager can attach the grant extras.
+        return PendingIntent.getBroadcast(
+            context, 0, Intent(ACTION_USB_PERMISSION).setPackage(context.packageName), flags
         )
+    }
+
+    fun requestPermission(device: UsbDevice, callback: (Boolean) -> Unit) {
+        val permissionIntent = permissionPendingIntent()
 
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context, intent: Intent) {
