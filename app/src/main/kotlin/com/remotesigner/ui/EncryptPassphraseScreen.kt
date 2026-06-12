@@ -210,7 +210,11 @@ private fun PassphraseRow(
                 .testTag("passphraseField")
                 .semantics {
                     contentDescription = "Passphrase"
-                    password()
+                    // Only while masked: a revealed field showing plaintext
+                    // must not claim password semantics (mirrors the platform,
+                    // where visible-password input types report isPassword =
+                    // false).
+                    if (!revealed) password()
                 },
             decorationBox = { innerTextField ->
                 // The decoration stretches the field's tappable surface across

@@ -1,7 +1,10 @@
 package com.remotesigner.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -113,17 +116,22 @@ class EncryptPassphraseScreenTest(private val darkTheme: Boolean) {
         // here is the security-sensitive guarantee of the toggle.
         composeTestRule.onAllNodesWithText("plain-secret").assertCountEquals(0)
         composeTestRule.onNodeWithContentDescription("Show passphrase").assertIsDisplayed()
+        // While masked the field carries password semantics.
+        passphraseField().assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
 
         composeTestRule.onNodeWithContentDescription("Show passphrase").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("plain-secret").assertIsDisplayed()
         // Toggle flips label + content description.
         composeTestRule.onNodeWithContentDescription("Hide passphrase").assertIsDisplayed()
+        // A revealed field showing plaintext must not claim password semantics.
+        passphraseField().assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Password))
 
         // Toggling back hides the plaintext again.
         composeTestRule.onNodeWithContentDescription("Hide passphrase").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onAllNodesWithText("plain-secret").assertCountEquals(0)
+        passphraseField().assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
     }
 
     @Test
