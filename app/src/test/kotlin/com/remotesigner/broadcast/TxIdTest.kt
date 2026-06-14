@@ -64,8 +64,37 @@ class TxIdTest {
     }
 
     @Test
-    fun `returns null for truncated tx`() {
+    fun `returns null for truncated segwit tx`() {
         // Valid prefix that claims one input but is cut off mid-parse.
         assertNull(txidFromRawTx("0200000000010111"))
+    }
+
+    @Test
+    fun `returns null for truncated legacy tx`() {
+        // Just a version field — no inputs/outputs/locktime follow.
+        assertNull(txidFromRawTx("01000000"))
+        // Claims one input then stops.
+        assertNull(txidFromRawTx("010000000100"))
+    }
+
+    @Test
+    fun `returns null for legacy tx with trailing bytes`() {
+        // A valid tx plus garbage must not be accepted (exact-consume contract).
+        assertNull(txidFromRawTx(genesisRaw + "deadbeef"))
+    }
+
+    @Test
+    fun `returns null for overlong CompactSize without throwing`() {
+        // Legacy tx whose scriptSig length is an 8-byte CompactSize close to
+        // Long.MAX_VALUE (0x7ffffffffffffffe, little-endian). The bounds check
+        // must reject it via subtraction — `pos + n` would otherwise overflow,
+        // slip past the guard, and later throw AIOOBE instead of returning null.
+        // assertNull also proves no exception escapes the function.
+        val malformed = "01000000" +                                  // version
+            "01" +                                                    // 1 input
+            "0000000000000000000000000000000000000000000000000000000000000000" + // prevout hash
+            "00000000" +                                              // prevout index
+            "ff" + "feffffffffffff7f"                                 // scriptSig len varint
+        assertNull(txidFromRawTx(malformed))
     }
 }

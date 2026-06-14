@@ -12,8 +12,9 @@ import java.security.MessageDigest
  * transactions, which is not the identifier explorers display — and Trezor
  * produces segwit txs, so the witness must be stripped.
  *
- * Returns `null` on any malformed input (bad hex, truncated tx) so callers can
- * simply omit the TXID row instead of crashing.
+ * Fail-closed: returns `null` on any malformed input (bad hex, truncated tx,
+ * trailing bytes, overlong CompactSize) so callers can simply omit the TXID row
+ * instead of crashing. The whole buffer must parse and be consumed exactly.
  */
 fun txidFromRawTx(rawHex: String): String? {
     val bytes = rawHex.hexToBytesOrNull() ?: return null
@@ -22,20 +23,24 @@ fun txidFromRawTx(rawHex: String): String? {
 }
 
 /**
- * Returns the non-witness serialization used for txid hashing. For a legacy tx
- * this is the raw bytes unchanged; for a segwit tx it is
- * `version ++ inputs ++ outputs ++ locktime` with the marker/flag and witness
- * stack removed.
+ * Returns the non-witness serialization used for txid hashing, or `null` if the
+ * bytes are not a well-formed transaction. The transaction is fully walked
+ * (inputs, outputs, witness, locktime) and the cursor must land exactly at the
+ * end — both to honour the fail-closed contract and to locate the witness so it
+ * can be stripped. For a legacy tx the result is the raw bytes unchanged; for a
+ * segwit tx it is `version ++ inputs ++ outputs ++ locktime`.
  */
 private fun legacySerialization(raw: ByteArray): ByteArray? {
     if (raw.size < 4) return null
     // A segwit tx carries marker 0x00 + flag 0x01 right after the 4-byte version.
     val segwit = raw.size >= 6 && raw[4] == 0x00.toByte() && raw[5] == 0x01.toByte()
-    if (!segwit) return raw
 
     return try {
-        val r = Reader(raw, pos = 6) // skip version(4) + marker(1) + flag(1)
+        val r = Reader(raw, pos = if (segwit) 6 else 4) // skip version (+ marker/flag)
         val nIn = r.readVarInt().toCountOrThrow(raw.size)
+        // A segwit serialization only carries marker/flag when witnesses exist,
+        // which requires at least one input (BIP144).
+        if (segwit && nIn == 0) throw ParseException()
         repeat(nIn) {
             r.skip(32 + 4)            // prevout hash + index
             r.skip(r.readVarInt())    // scriptSig
@@ -47,12 +52,24 @@ private fun legacySerialization(raw: ByteArray): ByteArray? {
             r.skip(r.readVarInt())    // scriptPubKey
         }
         val endOfOutputs = r.pos
-        // The witness sits between the outputs and the final 4-byte locktime, so
-        // we don't need to parse it — just splice version + body + locktime.
-        if (endOfOutputs > raw.size - 4) return null
-        raw.copyOfRange(0, 4) +
-            raw.copyOfRange(6, endOfOutputs) +
-            raw.copyOfRange(raw.size - 4, raw.size)
+        if (segwit) {
+            // One witness stack per input, then the 4-byte locktime.
+            repeat(nIn) {
+                val nItems = r.readVarInt().toCountOrThrow(raw.size)
+                repeat(nItems) { r.skip(r.readVarInt()) }
+            }
+        }
+        r.skip(4)                     // locktime
+        // The whole buffer must be consumed exactly — trailing bytes are malformed.
+        if (r.pos != raw.size) throw ParseException()
+
+        if (segwit) {
+            raw.copyOfRange(0, 4) +
+                raw.copyOfRange(6, endOfOutputs) +
+                raw.copyOfRange(raw.size - 4, raw.size)
+        } else {
+            raw
+        }
     } catch (_: ParseException) {
         null
     }
@@ -62,18 +79,22 @@ private class ParseException : Exception()
 
 /** Minimal bounds-checked little-endian reader; throws [ParseException] on overrun. */
 private class Reader(private val data: ByteArray, var pos: Int) {
+    private fun remaining(): Int = data.size - pos
+
     fun skip(n: Long) {
-        if (n < 0 || pos + n > data.size) throw ParseException()
+        // Compare via subtraction so an overlong CompactSize length can't overflow
+        // `pos + n` and slip past the bound (which would later index out of range).
+        if (n < 0 || n > remaining()) throw ParseException()
         pos += n.toInt()
     }
 
     private fun readByte(): Int {
-        if (pos + 1 > data.size) throw ParseException()
+        if (remaining() < 1) throw ParseException()
         return data[pos++].toInt() and 0xFF
     }
 
     private fun readLE(n: Int): Long {
-        if (pos + n > data.size) throw ParseException()
+        if (remaining() < n) throw ParseException()
         var v = 0L
         for (i in 0 until n) v = v or ((data[pos + i].toLong() and 0xFF) shl (8 * i))
         pos += n
@@ -89,7 +110,7 @@ private class Reader(private val data: ByteArray, var pos: Int) {
     }
 }
 
-/** A tx can't have more inputs/outputs than it has bytes; reject absurd counts. */
+/** A tx can't have more inputs/outputs/witness items than it has bytes. */
 private fun Long.toCountOrThrow(maxBytes: Int): Int {
     if (this < 0 || this > maxBytes) throw ParseException()
     return toInt()

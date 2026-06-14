@@ -174,6 +174,10 @@ class ScreenRenderTest {
             }
         }
         composeTestRule.onNodeWithText("TXID").assertIsDisplayed()
+        // Assert the derived value, not just the label — guards against showing
+        // a wtxid or placeholder. Addr renders head 8 + … + tail 8 of the txid
+        // fa3092d91344c9b691f64f5067a4ffc58ce4269e856c4f9bc72479a7a7580d86.
+        composeTestRule.onNodeWithText("fa3092d9…a7580d86").assertIsDisplayed()
     }
 
     @Test
