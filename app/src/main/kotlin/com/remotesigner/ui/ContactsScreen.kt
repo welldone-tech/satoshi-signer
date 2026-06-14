@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -86,7 +89,17 @@ fun ContactsScreen(
     if (sheet != null) lastTarget.value = sheet
 
     Box(modifier = Modifier.fillMaxSize().background(colors.bg)) {
-        Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        // Inset the scrolling column (not the Box) so the header clears the
+        // status bar and content clears the nav bar. The BottomSheetOverlay
+        // below stays full-bleed: it is a sibling that applies its own
+        // navigationBarsPadding()/imePadding() and whose scrim must cover the
+        // whole screen.
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.systemBars)
+                .verticalScroll(rememberScrollState()),
+        ) {
             ScreenHeader(
                 title = "Contacts",
                 onBack = onBack,
