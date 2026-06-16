@@ -9,19 +9,19 @@ An Android app that imports unsigned Bitcoin PSBTs (Partially Signed Bitcoin Tra
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/main_screen.jpg" width="250" alt="Home screen with Nostr QR code, file picker, and inbox">
+  <img src="docs/screenshots/main_screen.png" width="250" alt="Home screen with relay status, file picker, and Nostr inbox">
   &nbsp;&nbsp;
-  <img src="docs/screenshots/transaction_details.jpg" width="250" alt="Transaction details showing inputs, outputs, fee, and signer info">
+  <img src="docs/screenshots/transaction_details.png" width="250" alt="Transaction details showing inputs, outputs, fee, and signer info">
 </p>
 
 <details>
 <summary>More screenshots</summary>
 <p align="center">
-  <img src="docs/screenshots/passphrase_prompt.jpg" width="250" alt="Passphrase entry dialog with Trezor, phone, and NFC options">
+  <img src="docs/screenshots/passphrase_prompt.png" width="250" alt="Passphrase entry dialog with Trezor, phone, and NFC options">
   &nbsp;&nbsp;
-  <img src="docs/screenshots/signed_screen.jpg" width="250" alt="Transaction signed with broadcast and copy hex options">
+  <img src="docs/screenshots/signed_screen.png" width="250" alt="Transaction signed with broadcast and copy hex options">
   &nbsp;&nbsp;
-  <img src="docs/screenshots/encrypt_passphrase.jpg" width="250" alt="Encrypt passphrase for NFC tag">
+  <img src="docs/screenshots/encrypt_passphrase.png" width="250" alt="Encrypt passphrase for NFC tag">
 </p>
 </details>
 
