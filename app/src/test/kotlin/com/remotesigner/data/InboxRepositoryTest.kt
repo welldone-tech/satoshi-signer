@@ -32,7 +32,7 @@ class InboxRepositoryTest {
                 id = "event1",
                 psbtBytes = byteArrayOf(1),
                 label = "test",
-                amount = "",
+                amountSats = null,
                 senderNpub = "npub1test",
                 receivedAt = 1000L,
                 status = InboxStatus.PENDING,

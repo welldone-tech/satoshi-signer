@@ -15,12 +15,12 @@ class InboxItemEntityTest {
         txid: String? = null,
         network: String = "main",
         label: String = "Test payment",
-        amount: String = "0.00100000 BTC",
+        amountSats: Long? = 100_000L,
     ) = InboxItemEntity(
         id = id,
         psbtBytes = byteArrayOf(0x70, 0x73, 0x62, 0x74),
         label = label,
-        amount = amount,
+        amountSats = amountSats,
         senderNpub = "npub1test",
         receivedAt = 1000L,
         status = status,
@@ -60,9 +60,9 @@ class InboxItemEntityTest {
     }
 
     @Test
-    fun `entities with same id but different amount are not equal`() {
-        val a = entity(amount = "0.001 BTC")
-        val b = entity(amount = "0.002 BTC")
+    fun `entities with same id but different amountSats are not equal`() {
+        val a = entity(amountSats = 100_000L)
+        val b = entity(amountSats = 200_000L)
         assertNotEquals(a, b)
     }
 

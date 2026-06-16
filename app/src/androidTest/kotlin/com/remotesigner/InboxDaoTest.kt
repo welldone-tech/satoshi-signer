@@ -43,7 +43,7 @@ class InboxDaoTest {
         id = id,
         psbtBytes = byteArrayOf(0x70, 0x73, 0x62, 0x74, 0xff.toByte()),
         label = "Payment",
-        amount = "0.01000000 BTC",
+        amountSats = 1_000_000L,
         senderNpub = "npub1test",
         receivedAt = receivedAt,
         status = status,
@@ -78,10 +78,10 @@ class InboxDaoTest {
     @Test
     fun updateParsedFields_updatesOnlyAmountAndNetwork() = runTest {
         dao.insertIgnore(makeItem(id = "event1", status = InboxStatus.SIGNED, rawHex = "abc", network = "main"))
-        dao.updateParsedFields("event1", "0.12340000 BTC", "test")
+        dao.updateParsedFields("event1", 12_340_000L, "test")
 
         val items = dao.getAll().first()
-        assertEquals("0.12340000 BTC", items[0].amount)
+        assertEquals(12_340_000L, items[0].amountSats)
         assertEquals("test", items[0].network)
         assertEquals(InboxStatus.SIGNED, items[0].status)
         assertEquals("abc", items[0].rawHex)

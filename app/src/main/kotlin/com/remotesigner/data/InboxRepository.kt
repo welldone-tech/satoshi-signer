@@ -4,7 +4,6 @@ import com.remotesigner.bridge.PythonBridgeInterface
 
 import com.remotesigner.ui.PENDING_EXPIRY_SECONDS
 import com.remotesigner.ui.SIGNED_EXPIRY_SECONDS
-import com.remotesigner.ui.formatBtcAmount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -38,7 +37,7 @@ class InboxRepository(
                 .sumOf { it.amount }
             inboxDao.updateParsedFields(
                 id = item.id,
-                amount = formatBtcAmount(totalSent),
+                amountSats = totalSent,
                 network = result.network,
             )
         } catch (_: Exception) {

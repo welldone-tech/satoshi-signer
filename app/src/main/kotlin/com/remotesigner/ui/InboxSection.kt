@@ -139,7 +139,9 @@ fun InboxItemCard(
                         Addr(value = item.senderNpub, head = 8, tail = 4, color = colors.textDim)
                     }
                     Spacer(modifier = Modifier.height(4.dp))
-                    val (amount, suffix) = splitAmountAndUnit(item.amount)
+                    val (amount, suffix) = splitAmountAndUnit(
+                        item.amountSats?.let { formatBtcAmount(it) }.orEmpty(),
+                    )
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             // amount stays "" when PSBT parsing fails; the label

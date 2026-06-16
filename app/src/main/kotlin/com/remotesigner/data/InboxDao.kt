@@ -17,8 +17,8 @@ interface InboxDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnore(item: InboxItemEntity): Long
 
-    @Query("UPDATE inbox_items SET amount = :amount, network = :network WHERE id = :id")
-    suspend fun updateParsedFields(id: String, amount: String, network: String)
+    @Query("UPDATE inbox_items SET amountSats = :amountSats, network = :network WHERE id = :id")
+    suspend fun updateParsedFields(id: String, amountSats: Long, network: String)
 
     @Query("UPDATE inbox_items SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: String, status: InboxStatus)
