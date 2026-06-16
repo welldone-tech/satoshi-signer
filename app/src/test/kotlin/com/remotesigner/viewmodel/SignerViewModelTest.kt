@@ -130,7 +130,7 @@ class SignerViewModelTest {
         id = id,
         psbtBytes = testPsbtBytes,
         label = label,
-        amount = "0.00100000 BTC",
+        amountSats = 100_000L,
         senderNpub = "npub1test",
         receivedAt = System.currentTimeMillis() / 1000,
         status = status,

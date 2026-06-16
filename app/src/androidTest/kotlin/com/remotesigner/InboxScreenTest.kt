@@ -134,10 +134,10 @@ class InboxScreenTest {
 
     @Test
     fun inboxItemCard_blankAmount_fallsBackToLabel() {
-        // Regression (Copilot review): amount stays "" when PSBT parsing
+        // Regression (Copilot review): amountSats stays null when PSBT parsing
         // fails — the card must fall back to the label instead of rendering
         // an empty headline.
-        val unparsed = TestFixtures.sampleInboxItems[0].copy(amount = "")
+        val unparsed = TestFixtures.sampleInboxItems[0].copy(amountSats = null)
         composeTestRule.setContent {
             SatoshiSignerTheme {
                 InboxSection(items = listOf(unparsed), onSign = {}, onDelete = {})

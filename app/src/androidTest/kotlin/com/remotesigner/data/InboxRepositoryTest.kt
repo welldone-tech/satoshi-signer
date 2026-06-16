@@ -6,7 +6,6 @@ import com.remotesigner.bridge.ParsedPsbtResult
 import com.remotesigner.bridge.PythonBridgeInterface
 import com.remotesigner.bridge.SigningCallback
 import com.remotesigner.bridge.TxOutput
-import com.remotesigner.ui.formatBtcAmount
 import com.remotesigner.usb.SigningBridge
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -88,7 +87,7 @@ class InboxRepositoryTest {
         val all = dao.getAllOnce()
         assertEquals(1, all.size)
         assertEquals("event-1", all[0].id)
-        assertEquals(formatBtcAmount(50000L), all[0].amount)
+        assertEquals(50000L, all[0].amountSats)
         assertEquals("test", all[0].network)
     }
 
@@ -110,7 +109,7 @@ class InboxRepositoryTest {
 
         val all = db.inboxDao().getAllOnce()
         assertEquals(1, all.size)
-        assertEquals("", all[0].amount)
+        assertNull(all[0].amountSats)
         assertEquals("main", all[0].network)
     }
 

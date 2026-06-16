@@ -11,7 +11,11 @@ data class InboxItemEntity(
     @PrimaryKey val id: String,
     @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val psbtBytes: ByteArray,
     val label: String,
-    val amount: String = "",
+    // Stored as satoshis (Long) — the UI formats it for display via
+    // formatBtcAmount, so the persisted value is denomination-agnostic and
+    // never carries a locale-dependent decimal separator. null until the PSBT
+    // is parsed (or if parsing fails).
+    val amountSats: Long? = null,
     val senderNpub: String,
     val receivedAt: Long,
     val status: InboxStatus = InboxStatus.PENDING,
@@ -24,7 +28,7 @@ data class InboxItemEntity(
         if (other !is InboxItemEntity) return false
         return id == other.id &&
             label == other.label &&
-            amount == other.amount &&
+            amountSats == other.amountSats &&
             senderNpub == other.senderNpub &&
             receivedAt == other.receivedAt &&
             status == other.status &&

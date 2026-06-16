@@ -40,9 +40,28 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+// Inbox amounts are now stored as satoshis (Long) instead of a pre-formatted BTC
+// string, so the UI formats them at render (dot separator, future denomination
+// switching). Existing rows carry the old `amount` TEXT column and aren't worth
+// backfilling — drop & recreate the table (approved on SIG-15; anything still
+// pending re-arrives from the relay). The DDL must match Room's expected v3
+// schema for `inbox_items` exactly.
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP TABLE IF EXISTS inbox_items")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `inbox_items` (" +
+                "`id` TEXT NOT NULL, `psbtBytes` BLOB NOT NULL, `label` TEXT NOT NULL, " +
+                "`amountSats` INTEGER, `senderNpub` TEXT NOT NULL, `receivedAt` INTEGER NOT NULL, " +
+                "`status` TEXT NOT NULL, `rawHex` TEXT, `txid` TEXT, `network` TEXT NOT NULL, " +
+                "PRIMARY KEY(`id`))",
+        )
+    }
+}
+
 @Database(
     entities = [Contact::class, ContactFingerprint::class, InboxItemEntity::class],
-    version = 2,
+    version = 3,
 )
 @TypeConverters(InboxStatusConverter::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -58,7 +77,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "satoshi-signer.db",
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
     }
 }
