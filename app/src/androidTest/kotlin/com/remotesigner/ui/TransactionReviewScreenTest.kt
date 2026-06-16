@@ -61,7 +61,9 @@ class TransactionReviewScreenTest(private val darkTheme: Boolean) {
         composeTestRule.onNodeWithText("FLOW").assertIsDisplayed()
         composeTestRule.onNodeWithText("Change returns to your wallet").assertIsDisplayed()
         composeTestRule.onNodeWithText("You're sending").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Total from wallet").assertIsDisplayed()
+        // Below the fold on the shorter physical-device viewport (SIG-12 inset) —
+        // scroll into view, matching multisigWithMemo_renders.
+        composeTestRule.onNodeWithText("Total from wallet").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Sign on Trezor").assertIsDisplayed()
         composeTestRule.onNodeWithText("MEMO · OP_RETURN").assertDoesNotExist()
         composeTestRule.onAllNodesWithText("Signers", substring = true).fetchSemanticsNodes().let {

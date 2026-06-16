@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,9 +59,12 @@ class ScreenRenderTest {
                 )
             }
         }
-        composeTestRule.onNodeWithText("MEMO · OP_RETURN").assertIsDisplayed()
+        // The OP_RETURN card sits below the fold on the shorter physical-device
+        // viewport (SIG-12 added the system-bar inset) — scroll each into view,
+        // matching TransactionReviewScreenTest.multisigWithMemo_renders.
+        composeTestRule.onNodeWithText("MEMO · OP_RETURN").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("\"Your ad here - https://aads.com/\"")
-            .assertIsDisplayed()
+            .performScrollTo().assertIsDisplayed()
     }
 
     @Test
