@@ -1,9 +1,23 @@
 package com.remotesigner.ui
 
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FormattersTest {
+
+    @Test
+    fun formatBtc_usesDotSeparator_underCommaLocale() {
+        val previous = Locale.getDefault()
+        try {
+            // Locales like German render a comma decimal separator by default.
+            Locale.setDefault(Locale.GERMANY)
+            assertEquals("0.30533680 BTC", formatBtcAmount(30_533_680L))
+            assertEquals("1.00000000 BTC", formatBtcAmount(100_000_000L))
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
 
     @Test
     fun formatBtc_oneBitcoin() {

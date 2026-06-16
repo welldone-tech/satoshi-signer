@@ -13,6 +13,7 @@ import com.remotesigner.data.ContactRepository
 import com.remotesigner.data.InboxRepository
 import com.remotesigner.nfc.NfcReadResult
 import com.remotesigner.ui.HIGH_FEE_THRESHOLD_SATS
+import com.remotesigner.ui.formatBtcAmount
 import com.remotesigner.data.InboxItemEntity
 import com.remotesigner.data.InboxStatus
 import com.remotesigner.nostr.NostrKeyManager
@@ -190,7 +191,7 @@ class SignerViewModel(
 
             val warnings = mutableListOf<String>()
             if (result.fee > HIGH_FEE_THRESHOLD_SATS) {
-                warnings.add("Fee is unusually high: ${"%.8f".format(result.fee / 100_000_000.0)} BTC")
+                warnings.add("Fee is unusually high: ${formatBtcAmount(result.fee)}")
             }
 
             _state.value = AppState.TransactionReview(
