@@ -44,6 +44,10 @@ python tests/sign_cli.py --network test sign path/to/file.psbt --record tests/ca
 
 # Run JVM unit tests (no emulator needed)
 ./gradlew testDebugUnitTest
+
+# Regenerate the README screenshots from the real UI on a connected, UNLOCKED
+# device/emulator (renders each screen via ReadmeScreenshotTest, pulls + downscales)
+scripts/update_screenshots.sh
 ```
 
 Python test setup requires a venv: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements-dev.txt`
@@ -135,7 +139,7 @@ Compose UI (7 screens) → SignerViewModel (composition root, sealed class state
 - `app/src/main/kotlin/com/remotesigner/viewmodel/` — `SignerViewModel` (composition root), `Models.kt` (`AppState` sealed class, `PassphraseRequest`, `AccountPathRequest`), `SignerViewModelFactory`
 - `app/src/main/python/remotesigner/` — Python modules (psbt_parser, signer, script_utils, usb_transport, trezor_ui)
 - `app/src/debug/res/` — Debug build variant overrides: blue/purple icon with "DEBUG" overlay, app name "Satoshi Signer (Test)"
-- `app/src/androidTest/kotlin/com/remotesigner/` — Android instrumented tests (Compose UI + Chaquopy E2E with cassette replay)
+- `app/src/androidTest/kotlin/com/remotesigner/` — Android instrumented tests (Compose UI + Chaquopy E2E with cassette replay). `ReadmeScreenshotTest` renders each README screen from `TestFixtures` and captures it to a PNG — driven by `scripts/update_screenshots.sh`, not the normal acceptance sweep
 - `app/src/androidTest/assets/cassettes/` — Cassette copies for Android E2E tests (copied from `tests/cassettes/`)
 - `app/pip_wheels/` — Pre-built Python wheels for Chaquopy (embit)
 - `app/src/test/kotlin/com/remotesigner/nfc/` — JVM unit tests for NDEF parsing (no Android needed)
@@ -146,6 +150,7 @@ Compose UI (7 screens) → SignerViewModel (composition root, sealed class state
 - `tests/` — Desktop Python tests (pytest), desktop bridge classes, CLI, recorded cassettes
 - `tests/cassettes/` — Recorded Trezor USB exchanges for hardware-free E2E test replay
 - `.github/workflows/` — GitHub Actions workflows for fast CI and manual Android instrumentation runs
+- `scripts/` — Maintenance scripts: `package_electrum_plugin.sh` (Electrum plugin zip), `update_screenshots.sh` (regenerate README screenshots from a connected device/emulator), `generate_og_image.py`
 - `docs/superpowers/specs/` — Design specifications
 - `nostr_signer/` — Electrum plugin for sending PSBTs over Nostr (uses `electrum_aionostr` + `electrum_ecc`), with global address book for saved signer contacts
 
@@ -184,6 +189,8 @@ Compose UI (7 screens) → SignerViewModel (composition root, sealed class state
 - **Testnet variant selection at broadcast time** — The network string `"test"` flows unchanged through PSBT parsing and signing (trezorlib only needs "Bitcoin" vs "Testnet"). The testnet variant (testnet3, testnet4, signet) only matters for broadcasting and block explorer links. When `network == "test"`, the Result screen shows three broadcast buttons (Testnet4 as primary, Testnet3, Signet). The user's choice is passed as `targetNetwork` through `ViewModel.broadcast()` → `TransactionBroadcaster.broadcast()` → OkHttp POST, and persisted via `InboxDao.updateBroadcast()` so reopened inbox items show the correct explorer link. `"test"` is kept as a backward-compat alias for testnet3 in `MempoolUrl.kt`. `TransactionBroadcaster` throws `IllegalArgumentException` for unrecognized network values and validates `raw_hex` (hex encoding, even length, 400KB size limit).
 
 - **Signed-state txid derived client-side from the raw tx** — A fully-signed single-sig tx has a deterministic txid, so the Result screen shows it on the *signed* (not-yet-broadcast) state, not only after broadcast. `AppState.Result.txid` keeps a single meaning — the broadcast-confirmed txid (it drives `ResultScreen.stage()` and the mempool button) — so the signed-state txid is **not** stored there; `ResultScreen` derives it for display from `rawHex` via `broadcast/TxId.kt` `txidFromRawTx()`. This covers both signed paths (fresh signing and inbox-reopen) from data already present, with no Room migration and no Python round-trip. **Critical:** the txid is hashed over the *legacy* (witness-stripped) serialization — a double-SHA256 over the full raw tx yields the wtxid, which is wrong for the segwit txs Trezor produces. Multisig partial has no final txid and shows no TXID row.
+
+- **README screenshots are generated, not hand-captured** — `scripts/update_screenshots.sh` regenerates `docs/screenshots/*.png` from the real Compose UI. It does *not* drive the app through navigation or a real Trezor: `ReadmeScreenshotTest` renders each screen in isolation (`setContent { … }` with `TestFixtures`, exactly like `ScreenRenderTest`/`HomeScreenTest`) and captures the host window via `onRoot().captureToImage()`. The passphrase sheet captures correctly because `BottomSheetOverlay` lives in the host window (no `Popup`/`Dialog`). Two non-obvious constraints drive the script's shape: (1) the device must be **unlocked** — behind a secure keyguard the test activity never gains window focus and `captureToImage` fails with "No compose hierarchies found"; (2) the script installs the APKs and runs via `am instrument` rather than `connectedDebugAndroidTest`, because that Gradle task uninstalls the app afterward (taking the captures with it), and it pulls the PNGs from the app's **internal** `filesDir` via `run-as` because on modern Android the adb `shell` user can't read app-specific external dirs. Output is downscaled to 576px wide with `sips` (macOS built-in). To add/restyle a screenshot, edit the fixture or interaction in `ReadmeScreenshotTest` and re-run the script.
 
 ## Development Practices
 
