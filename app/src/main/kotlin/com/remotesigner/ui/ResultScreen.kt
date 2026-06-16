@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.remotesigner.broadcast.txidFromRawTx
 import com.remotesigner.ui.components.AppButton
 import com.remotesigner.ui.components.AppButtonVariant
 import com.remotesigner.ui.components.Addr
@@ -174,11 +175,13 @@ fun ResultScreen(
 private fun SuccessIndicator() {
     val colors = LocalVaultColors.current
     val painter = rememberVectorPainter(image = AppIcons.Check)
+    // Prototype uses borderRadius = theme.radius (10) — a rounded square, not a circle.
+    val shape = RoundedCornerShape(10.dp)
     Box(
         modifier = Modifier
             .size(60.dp)
-            .clip(CircleShape)
-            .border(width = 1.5.dp, color = colors.good, shape = CircleShape),
+            .clip(shape)
+            .border(width = 1.5.dp, color = colors.good, shape = shape),
         contentAlignment = Alignment.Center,
     ) {
         Image(
@@ -231,7 +234,14 @@ private fun DetailsCard(state: AppState.Result, stage: ResultStage) {
                 showDivider = showDivider,
             )
         }
-        state.txid?.let { txid ->
+        // Broadcast carries the network-returned txid; the signed (not-yet-
+        // broadcast) single-sig state has no txid field but the design shows one,
+        // so derive it from the signed raw tx. Multisig partial has no final txid.
+        val displayTxid = state.txid
+            ?: state.rawHex
+                ?.takeIf { stage == ResultStage.SingleSigSigned }
+                ?.let { txidFromRawTx(it) }
+        displayTxid?.let { txid ->
             add { showDivider ->
                 TxidRow(txid = txid, showDivider = showDivider)
             }
@@ -282,8 +292,8 @@ private fun ErrorBanner(message: String) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-            .border(1.dp, colors.bad, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .border(1.dp, colors.bad, RoundedCornerShape(10.dp))
             .padding(12.dp),
     ) {
         Row(
@@ -447,8 +457,8 @@ private fun MissingPsbtFallback() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-            .border(1.dp, colors.warn, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .border(1.dp, colors.warn, RoundedCornerShape(10.dp))
             .padding(12.dp),
     ) {
         Text(

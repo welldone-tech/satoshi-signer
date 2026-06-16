@@ -149,6 +149,38 @@ class ScreenRenderTest {
     }
 
     @Test
+    fun resultScreen_singleSigSigned_showsTxidDerivedFromRawTx() {
+        // SIG-14: the signed (not-yet-broadcast) single-sig state shows the
+        // transaction's TXID, derived from the signed raw tx, to match the
+        // prototype. rawHex below is a valid segwit tx (marker/flag + witness).
+        val signed = AppState.Result(
+            isComplete = true,
+            txid = null,
+            rawHex = "0200000000010111111111111111111111111111111111111111111111" +
+                "111111111111111111110000000000ffffffff0100f2052a010000001600141111" +
+                "1111111111111111111111111111111111110202aabb01cc00000000",
+            network = "main",
+            amountSats = 5_000_000L,
+            feeSats = 2_100L,
+        )
+        composeTestRule.setContent {
+            SatoshiSignerTheme {
+                ResultScreen(
+                    state = signed,
+                    onBroadcast = {},
+                    onExportPsbt = {},
+                    onHome = {},
+                )
+            }
+        }
+        composeTestRule.onNodeWithText("TXID").assertIsDisplayed()
+        // Assert the derived value, not just the label — guards against showing
+        // a wtxid or placeholder. Addr renders head 8 + … + tail 8 of the txid
+        // fa3092d91344c9b691f64f5067a4ffc58ce4269e856c4f9bc72479a7a7580d86.
+        composeTestRule.onNodeWithText("fa3092d9…a7580d86").assertIsDisplayed()
+    }
+
+    @Test
     fun resultScreen_singleSigBroadcast_rendersBroadcastHero() {
         composeTestRule.setContent {
             SatoshiSignerTheme {
