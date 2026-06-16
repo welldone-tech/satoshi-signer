@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -330,15 +331,14 @@ private fun SignerKeyExpandable(npub: String) {
     val context = LocalContext.current
     var expanded by rememberSaveable { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shapes.card)
-            .background(colors.surface),
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        // Collapsed summary — its own bordered card, matching the prototype's <summary>.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(shapes.card)
+                .border(1.dp, colors.line, shapes.card)
+                .background(colors.surface)
                 .semantics {
                     stateDescription = if (expanded) "Expanded" else "Collapsed"
                 }
@@ -357,7 +357,7 @@ private fun SignerKeyExpandable(npub: String) {
                 )
                 Text(
                     text = "Your signer key",
-                    style = typography.body.copy(color = colors.text),
+                    style = typography.bodyDim.copy(color = colors.text),
                 )
             }
             Addr(
@@ -368,6 +368,8 @@ private fun SignerKeyExpandable(npub: String) {
             )
         }
         if (expanded) {
+            // Prototype renders the expanded panel as a separate card with an 8 dp gap.
+            Spacer(modifier = Modifier.height(8.dp))
             SignerKeyDetails(
                 npub = npub,
                 onCopy = { copyToClipboard(context, "npub", npub, "Copied npub") },
@@ -392,15 +394,24 @@ private fun SignerKeyExpandable(npub: String) {
 private fun SignerKeyDetails(npub: String, onCopy: () -> Unit, onShare: () -> Unit) {
     val colors = LocalVaultColors.current
     val typography = LocalVaultTypography.current
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-        QrCodeImage(data = npub, size = 156.dp)
+    val shapes = LocalVaultShapes.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shapes.card)
+            .border(1.dp, colors.line, shapes.card)
+            .background(colors.surface)
+            .padding(16.dp),
+    ) {
+        QrCodeImage(
+            data = npub,
+            size = 140.dp,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
         Spacer(modifier = Modifier.height(14.dp))
         Text(
             text = npub,
-            style = typography.mono.copy(
-                color = colors.textDim,
-                fontSize = 11.sp,
-            ),
+            style = typography.monoSmall.copy(color = colors.textDim),
         )
         Spacer(modifier = Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -424,8 +435,7 @@ private fun SignerKeyDetails(npub: String, onCopy: () -> Unit, onShare: () -> Un
 }
 
 @Composable
-private fun QrCodeImage(data: String, size: Dp) {
-    val colors = LocalVaultColors.current
+private fun QrCodeImage(data: String, size: Dp, modifier: Modifier = Modifier) {
     val bitmap = remember(data) {
         val pixels = 384
         val bitMatrix = QRCodeWriter().encode(data, BarcodeFormat.QR_CODE, pixels, pixels)
@@ -442,7 +452,7 @@ private fun QrCodeImage(data: String, size: Dp) {
         bmp
     }
     Box(
-        modifier = Modifier
+        modifier = modifier
             .background(Color.White, LocalVaultShapes.current.small)
             .padding(8.dp),
     ) {
