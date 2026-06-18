@@ -168,6 +168,31 @@ class SignerViewModelTest {
     }
 
     @Test
+    fun `totalSent excludes every wallet-owned output (change and self-send)`() = runBlocking {
+        val withSelfSend = ParsedPsbtResult(
+            inputs = listOf(TxInput("tb1qtest", 100_000)),
+            outputs = listOf(
+                TxOutput("tb1qrecv", 60_000, isChange = false),                  // external send
+                TxOutput("tb1qself", 20_000, isChange = false, isMine = true),   // self-send -> returns
+                TxOutput("tb1qchange", 10_000, isChange = true, isMine = true),  // change -> returns
+            ),
+            fee = 10_000,
+            status = "unsigned",
+            signers = listOf(SignerInfo("aabbccdd", signed = false)),
+            network = "test",
+        )
+        coEvery { pythonBridge.parsePsbt(testPsbtBytes) } returns withSelfSend
+        coEvery { contactRepo.enrichSigners(any()) } answers { firstArg() }
+        vm.loadPsbt(testPsbtBytes)
+        awaitState { it is AppState.TransactionReview }
+
+        // Only the external 60_000 counts as "sent"; the self-send and change
+        // both return to the wallet and are grouped under "Returns to you".
+        val state = vm.state.value as AppState.TransactionReview
+        assertEquals(60_000L, state.totalSent)
+    }
+
+    @Test
     fun `loadPsbt parse error transitions to Error`() = runBlocking {
         coEvery { pythonBridge.parsePsbt(any()) } throws IllegalArgumentException("Bad PSBT data")
 

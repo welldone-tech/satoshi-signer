@@ -90,6 +90,12 @@ object AppIcons {
         stroked("M8 4 l-4 4 4 4", width = 1.5f)
     }
 
+    // Enter/return hook (↩) — marks "Returns to you" internal outputs.
+    val ArrowReturn = icon("arrowReturn") {
+        stroked("M12 4 v3 a2 2 0 0 1 -2 2 H5", width = 1.5f)
+        stroked("M7 7 l-2 2 2 2", width = 1.5f)
+    }
+
     val Usb = icon("usb") {
         stroked(
             "M4.5 9 h7 a1 1 0 0 0 1 -1 v-1.5 a1.5 1.5 0 0 0 -1.5 -1.5 h-6 a1.5 1.5 0 0 0 -1.5 1.5 v1.5 a1 1 0 0 0 1 1 z",

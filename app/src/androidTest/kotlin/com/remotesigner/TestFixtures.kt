@@ -22,6 +22,8 @@ object TestFixtures {
             address = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
             amount = 1_234_567L, // ~0.01234567 BTC change
             isChange = true,
+            isMine = true,
+            derivationPath = "m/84'/0'/0'/1/4",
         ),
     )
 
@@ -86,6 +88,8 @@ object TestFixtures {
                 address = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
                 amount = 1_234_567L,
                 isChange = true,
+                isMine = true,
+                derivationPath = "m/84'/0'/0'/1/4",
             ),
         ),
         fee = 2_000L,
@@ -113,6 +117,8 @@ object TestFixtures {
                 address = "bc1qchange...multisigchange",
                 amount = 29_998_500L,
                 isChange = true,
+                isMine = true,
+                derivationPath = "m/48'/0'/0'/2'/1/0",
             ),
             TxOutput(
                 address = "unknown",
@@ -157,6 +163,65 @@ object TestFixtures {
             SignerInfo(fingerprint = "a1b2c3d4", signed = false, isThisDevice = true)
         ),
         warnings = listOf("First time sending to this address"),
+        network = "main",
+    )
+
+    /** Single-sig, three external recipients + change — exercises sequential
+     *  send numbering (1..3) and the "Sending · 3" / "Returns to you" groups. */
+    val reviewStateMultiSend = AppState.TransactionReview(
+        // inputs = sends + change + fee = (3_000_000 + 2_000_000 + 1_000_000) + 994_000 + 6_000
+        inputs = listOf(
+            TxInput(address = "bc1qsenderxxxxxxxxxxxxxxxxxxxxxxxxxmultiin", amount = 7_000_000L),
+        ),
+        outputs = listOf(
+            TxOutput(address = "bc1qrecipient1xxxxxxxxxxxxxxxxxxxxxxxalpha", amount = 3_000_000L, isChange = false),
+            TxOutput(address = "bc1qrecipient2xxxxxxxxxxxxxxxxxxxxxxxxbeta", amount = 2_000_000L, isChange = false),
+            TxOutput(address = "bc1qrecipient3xxxxxxxxxxxxxxxxxxxxxxxgamma", amount = 1_000_000L, isChange = false),
+            TxOutput(
+                address = "bc1qchangexxxxxxxxxxxxxxxxxxxxxxxxxxxchange",
+                amount = 994_000L,
+                isChange = true,
+                isMine = true,
+                derivationPath = "m/84'/0'/0'/1/7",
+            ),
+        ),
+        fee = 6_000L,
+        totalSent = 6_000_000L,
+        status = "needs_sig",
+        signers = listOf(SignerInfo(fingerprint = "a1b2c3d4", signed = false, isThisDevice = true)),
+        warnings = emptyList(),
+        network = "main",
+    )
+
+    /** Single-sig with a self-send (owned, external chain) alongside change —
+     *  exercises the "your wallet" vs "change" captions under "Returns to you · 2". */
+    val reviewStateSelfSend = AppState.TransactionReview(
+        // inputs = send + self + change + fee = 4_000_000 + 2_000_000 + 990_000 + 10_000
+        inputs = listOf(
+            TxInput(address = "bc1qsenderxxxxxxxxxxxxxxxxxxxxxxxxxxselfin", amount = 7_000_000L),
+        ),
+        outputs = listOf(
+            TxOutput(address = "bc1qrecipientxxxxxxxxxxxxxxxxxxxxxxxxxdest", amount = 4_000_000L, isChange = false),
+            TxOutput(
+                address = "bc1qselfxxxxxxxxxxxxxxxxxxxxxxxxxxxxxselfad",
+                amount = 2_000_000L,
+                isChange = false,
+                isMine = true,
+                derivationPath = "m/84'/0'/0'/0/9",
+            ),
+            TxOutput(
+                address = "bc1qchangexxxxxxxxxxxxxxxxxxxxxxxxxxxchange",
+                amount = 990_000L,
+                isChange = true,
+                isMine = true,
+                derivationPath = "m/84'/0'/0'/1/9",
+            ),
+        ),
+        fee = 10_000L,
+        totalSent = 4_000_000L,
+        status = "needs_sig",
+        signers = listOf(SignerInfo(fingerprint = "a1b2c3d4", signed = false, isThisDevice = true)),
+        warnings = emptyList(),
         network = "main",
     )
 

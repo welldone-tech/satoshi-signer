@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
 import com.remotesigner.bridge.SignerInfo
+import com.remotesigner.bridge.TxInput
 import com.remotesigner.bridge.TxOutput
 import com.remotesigner.data.ContactWithFingerprints
 import com.remotesigner.ui.components.Addr
@@ -315,63 +316,272 @@ private fun feeSizeRow(feeSats: Long, totalSentSats: Long): RiskRowData? {
     }
 }
 
+/**
+ * Grouped, address-first ledger that mirrors what the Trezor verifies:
+ * subordinated "From your wallet" inputs, then "Sending" (external recipients,
+ * numbered 1..N in vout order when there's more than one), then "Returns to
+ * you" (change + self), then the network fee. Grouping is presentational; the
+ * PSBT's vout order is preserved within each group.
+ */
 @Composable
 private fun FlowCard(state: AppState.TransactionReview) {
-    val visibleOutputs = state.outputs.filter { !it.isChange && !it.hasMemo() }
-    val changeOutputs = state.outputs.filter { it.isChange }
-    val totalRows = state.inputs.size + visibleOutputs.size + changeOutputs.size + 1
-
+    // External recipients vs wallet-owned (change + self). OP_RETURN outputs
+    // stay out of the Flow (rendered in the Memo card). List order == vout
+    // order, so the send numbering below is sequential in vout order.
+    val sends = state.outputs.filter { !it.isMine && !it.hasMemo() }
+    val returns = state.outputs.filter { it.isMine }
+    // The number is a cross-check against the Trezor's per-output prompts, which
+    // only appear for multiple external sends; a single recipient gets a plain arrow.
+    val numberSends = sends.size > 1
     val feeSubtitle = feePercentDetail(state.fee, state.totalSent)
 
-    var rowIndex = 0
     VaultCard {
         Column {
-            state.inputs.forEach { input ->
-                FlowLine(
-                    tone = FlowTone.In,
-                    label = "Input",
-                    sub = {
-                        TappableAddress(address = input.address, network = state.network)
-                    },
-                    amountBtc = formatBtc(input.amount),
-                    last = ++rowIndex == totalRows,
-                )
+            var precededByGroup = false
+
+            if (state.inputs.isNotEmpty()) {
+                FlowGroupLabel("From your wallet")
+                state.inputs.forEachIndexed { i, input ->
+                    if (i > 0) HairlineDivider()
+                    InputFlowRow(input = input, network = state.network)
+                }
+                precededByGroup = true
             }
-            visibleOutputs.forEach { out ->
-                FlowLine(
-                    tone = FlowTone.Out,
-                    label = "Destination",
-                    sub = {
-                        TappableAddress(address = out.address, network = state.network)
-                    },
-                    amountBtc = formatBtc(out.amount),
-                    last = ++rowIndex == totalRows,
-                )
+
+            if (sends.isNotEmpty()) {
+                if (precededByGroup) HairlineDivider()
+                FlowGroupLabel(if (sends.size > 1) "Sending · ${sends.size}" else "Sending")
+                sends.forEachIndexed { i, out ->
+                    if (i > 0) HairlineDivider()
+                    SendFlowRow(
+                        out = out,
+                        network = state.network,
+                        number = if (numberSends) i + 1 else null,
+                    )
+                }
+                precededByGroup = true
             }
-            changeOutputs.forEach { out ->
-                FlowLine(
-                    tone = FlowTone.Change,
-                    label = "Change (your wallet)",
-                    sub = {
-                        TappableAddress(address = out.address, network = state.network)
-                    },
-                    amountBtc = formatBtc(out.amount),
-                    tag = "Your wallet",
-                    tagTone = TagTone.Good,
-                    last = ++rowIndex == totalRows,
+
+            if (returns.isNotEmpty()) {
+                if (precededByGroup) HairlineDivider()
+                FlowGroupLabel(
+                    if (returns.size > 1) "Returns to you · ${returns.size}" else "Returns to you"
                 )
+                returns.forEachIndexed { i, out ->
+                    if (i > 0) HairlineDivider()
+                    ReturnFlowRow(out = out, network = state.network)
+                }
+                precededByGroup = true
             }
-            FlowLine(
-                tone = FlowTone.Fee,
-                label = "Network fee",
-                sub = if (feeSubtitle.isNotEmpty()) {
-                    { FeeSubtitleText(feeSubtitle) }
-                } else null,
-                amountBtc = formatBtc(state.fee),
-                last = true,
-            )
+
+            if (precededByGroup) HairlineDivider()
+            FeeFlowRow(feeSats = state.fee, subtitle = feeSubtitle)
         }
     }
+}
+
+@Composable
+private fun FlowGroupLabel(text: String) {
+    val colors = LocalVaultColors.current
+    val typography = LocalVaultTypography.current
+    Text(
+        text = text,
+        style = typography.caption.copy(color = colors.textMute),
+        modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
+    )
+}
+
+/** Leading-icon + (address line, optional caption) row used by every flow group. */
+@Composable
+private fun FlowRowScaffold(
+    leading: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(22.dp)
+                .padding(top = 2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            leading()
+        }
+        Box(modifier = Modifier.weight(1f)) {
+            content()
+        }
+    }
+}
+
+/** Address (primary mono line) on the left, amount on the right, optional caption below. */
+@Composable
+private fun FlowAddressLine(
+    address: String,
+    network: String,
+    amountBtc: String,
+    addressColor: Color,
+    amountColor: Color,
+    caption: (@Composable () -> Unit)? = null,
+) {
+    val typography = LocalVaultTypography.current
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                TappableAddress(address = address, network = network, color = addressColor)
+            }
+            Text(
+                text = amountBtc,
+                style = typography.mono.copy(color = amountColor),
+            )
+        }
+        if (caption != null) {
+            Spacer(Modifier.height(3.dp))
+            caption()
+        }
+    }
+}
+
+@Composable
+private fun InputFlowRow(input: TxInput, network: String) {
+    val colors = LocalVaultColors.current
+    FlowRowScaffold(leading = { InputChip() }) {
+        FlowAddressLine(
+            address = input.address,
+            network = network,
+            amountBtc = formatBtc(input.amount),
+            addressColor = colors.textMute,
+            amountColor = colors.textDim,
+        )
+    }
+}
+
+@Composable
+private fun SendFlowRow(out: TxOutput, network: String, number: Int?) {
+    val colors = LocalVaultColors.current
+    FlowRowScaffold(
+        leading = {
+            if (number != null) {
+                SendNumberBadge(number)
+            } else {
+                IconPainted(icon = AppIcons.ArrowOut, tint = colors.text, sizeDp = 14)
+            }
+        },
+    ) {
+        FlowAddressLine(
+            address = out.address,
+            network = network,
+            amountBtc = formatBtc(out.amount),
+            addressColor = colors.text,
+            amountColor = colors.text,
+        )
+    }
+}
+
+@Composable
+private fun ReturnFlowRow(out: TxOutput, network: String) {
+    val colors = LocalVaultColors.current
+    FlowRowScaffold(
+        leading = { IconPainted(icon = AppIcons.ArrowReturn, tint = colors.good, sizeDp = 14) },
+    ) {
+        FlowAddressLine(
+            address = out.address,
+            network = network,
+            amountBtc = formatBtc(out.amount),
+            addressColor = colors.text,
+            amountColor = colors.text,
+            caption = { ReturnCaption(isChange = out.isChange, path = out.derivationPath) },
+        )
+    }
+}
+
+@Composable
+private fun FeeFlowRow(feeSats: Long, subtitle: String) {
+    val colors = LocalVaultColors.current
+    val typography = LocalVaultTypography.current
+    FlowRowScaffold(
+        leading = {
+            Text(
+                text = "fee",
+                style = typography.monoSmall.copy(color = colors.textDim, fontSize = 10.sp),
+            )
+        },
+    ) {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Text(
+                    text = "Network fee",
+                    style = typography.bodyDim.copy(color = colors.text),
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = formatBtc(feeSats),
+                    style = typography.mono.copy(color = colors.text),
+                )
+            }
+            if (subtitle.isNotEmpty()) {
+                Spacer(Modifier.height(3.dp))
+                FeeSubtitleText(subtitle)
+            }
+        }
+    }
+}
+
+/** Filled, muted chip marking subordinated input rows. */
+@Composable
+private fun InputChip() {
+    val colors = LocalVaultColors.current
+    val shapes = LocalVaultShapes.current
+    Box(
+        modifier = Modifier
+            .size(14.dp)
+            .clip(shapes.small)
+            .background(colors.textMute),
+    )
+}
+
+/** Sequential send index — the cross-check against the Trezor's prompt order. */
+@Composable
+private fun SendNumberBadge(n: Int) {
+    val colors = LocalVaultColors.current
+    val shapes = LocalVaultShapes.current
+    val typography = LocalVaultTypography.current
+    Box(
+        modifier = Modifier
+            .size(22.dp)
+            .clip(shapes.small)
+            .border(1.dp, colors.accent, shapes.small),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = n.toString(),
+            style = typography.monoSmall.copy(color = colors.accent, fontSize = 11.sp),
+        )
+    }
+}
+
+@Composable
+private fun ReturnCaption(isChange: Boolean, path: String?) {
+    val colors = LocalVaultColors.current
+    val typography = LocalVaultTypography.current
+    val role = if (isChange) "change" else "your wallet"
+    val text = if (!path.isNullOrBlank()) "$role · $path" else role
+    Text(
+        text = text,
+        style = typography.monoSmall.copy(color = colors.good),
+    )
 }
 
 @Composable
@@ -581,100 +791,6 @@ private fun RiskRow(data: RiskRowData, last: Boolean) {
     }
 }
 
-// -- Flow line ---------------------------------------------------------------
-
-private enum class FlowTone { In, Out, Change, Fee }
-private enum class TagTone { Good, Warn }
-
-@Composable
-private fun FlowLine(
-    tone: FlowTone,
-    label: String,
-    sub: (@Composable () -> Unit)?,
-    amountBtc: String,
-    last: Boolean,
-    tag: String? = null,
-    tagTone: TagTone = TagTone.Good,
-) {
-    val colors = LocalVaultColors.current
-    val typography = LocalVaultTypography.current
-    val (iconVec, iconColor) = when (tone) {
-        FlowTone.In -> AppIcons.ArrowIn to colors.textDim
-        FlowTone.Out -> AppIcons.ArrowOut to colors.text
-        FlowTone.Change -> AppIcons.ArrowIn to colors.good
-        FlowTone.Fee -> null to colors.textDim
-    }
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 10.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(22.dp)
-                    .padding(top = 2.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (iconVec != null) {
-                    IconPainted(icon = iconVec, tint = iconColor, sizeDp = 14)
-                } else {
-                    Text(
-                        text = "fee",
-                        style = typography.monoSmall.copy(
-                            color = colors.textDim,
-                            fontSize = 10.sp,
-                        ),
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = label,
-                            style = typography.bodyDim.copy(color = colors.text),
-                        )
-                        if (tag != null) {
-                            Spacer(Modifier.height(3.dp))
-                            FlowTag(tag = tag, tone = tagTone)
-                        }
-                    }
-                    Text(
-                        text = amountBtc,
-                        style = typography.mono.copy(color = colors.text),
-                    )
-                }
-                if (sub != null) {
-                    Spacer(Modifier.height(3.dp))
-                    sub()
-                }
-            }
-        }
-        if (!last) HairlineDivider()
-    }
-}
-
-@Composable
-private fun FlowTag(tag: String, tone: TagTone) {
-    val colors = LocalVaultColors.current
-    val typography = LocalVaultTypography.current
-    val color = when (tone) {
-        TagTone.Good -> colors.good
-        TagTone.Warn -> colors.warn
-    }
-    Text(
-        text = tag.uppercase(),
-        style = typography.eyebrow.copy(color = color, fontSize = 10.sp),
-    )
-}
-
 // -- Signer row --------------------------------------------------------------
 
 @Composable
@@ -780,7 +896,7 @@ private fun IconPainted(icon: ImageVector, tint: Color, sizeDp: Int) {
 }
 
 @Composable
-private fun TappableAddress(address: String, network: String) {
+private fun TappableAddress(address: String, network: String, color: Color? = null) {
     val context = LocalContext.current
     val colors = LocalVaultColors.current
     Box(
@@ -789,7 +905,7 @@ private fun TappableAddress(address: String, network: String) {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         },
     ) {
-        Addr(value = address, head = 8, tail = 8, color = colors.textMute)
+        Addr(value = address, head = 8, tail = 8, color = color ?: colors.textMute)
     }
 }
 

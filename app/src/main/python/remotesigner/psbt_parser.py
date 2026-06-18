@@ -24,6 +24,8 @@ class OutputInfo(TypedDict):
     address: str
     amount: int
     is_change: bool
+    is_mine: bool
+    derivation_path: NotRequired[str]
     op_return: NotRequired[str]
 
 
@@ -124,14 +126,19 @@ def parse_psbt(psbt_bytes: bytes, network: str = "main") -> ParseResult:
         except (ValueError, Exception):
             address = "unknown"
 
-        is_change = _is_change_output(out_scope, input_fingerprints)
+        is_mine, is_change, derivation_path = _classify_output(
+            out_scope, input_fingerprints
+        )
 
         out_data = {
             "index": i,
             "address": address,
             "amount": out_scope.value if out_scope.value is not None else 0,
             "is_change": is_change,
+            "is_mine": is_mine,
         }
+        if derivation_path is not None:
+            out_data["derivation_path"] = derivation_path
 
         # Detect OP_RETURN outputs and extract text payload
         if script_pubkey and script_pubkey.data[:1] == b'\x6a':
@@ -193,26 +200,51 @@ def _detect_network(psbt: PSBT):
     return None
 
 
-def _is_change_output(out_scope, input_fingerprints: set) -> bool:
-    """Detect if an output is a change output.
+HARDENED_FLAG = 0x80000000
 
-    An output is considered change if:
-    - It has a bip32 derivation whose fingerprint matches one of the input fingerprints
-    - AND the second-to-last path component is 1 (internal/change chain)
+
+def format_derivation_path(path) -> str:
+    """Format a BIP32 derivation (list of ints, hardened high-bit set) as a
+    human-readable path string, e.g. [84', 0', 0', 1, 4] -> "m/84'/0'/0'/1/4".
+    An empty path is the master key, "m".
     """
-    for pub, deriv in out_scope.bip32_derivations.items():
+    parts = ["m"]
+    for element in path:
+        if element & HARDENED_FLAG:
+            parts.append(f"{element & ~HARDENED_FLAG}'")
+        else:
+            parts.append(str(element))
+    return "/".join(parts)
+
+
+def _classify_output(out_scope, input_fingerprints: set):
+    """Classify an output against the wallet's own keys.
+
+    An output is *wallet-owned* ("mine") if it carries a bip32/taproot
+    derivation whose master fingerprint matches one of the inputs — the same
+    key-ownership signal change detection already relies on. Ownership is the
+    superset; *change* is the subset that also sits on the internal chain
+    (second-to-last path element == 1).
+
+    Returns (is_mine, is_change, derivation_path):
+    - is_mine: bool
+    - is_change: bool (implies is_mine)
+    - derivation_path: formatted path string for the owned derivation, or None
+      for external outputs.
+    """
+    def owned_derivations():
+        for pub, deriv in out_scope.bip32_derivations.items():
+            yield deriv
+        for pub, (leaf_hashes, deriv) in out_scope.taproot_bip32_derivations.items():
+            yield deriv
+
+    for deriv in owned_derivations():
         if deriv.fingerprint in input_fingerprints:
             path = deriv.derivation
-            if len(path) >= 2 and path[-2] == 1:
-                return True
+            is_change = len(path) >= 2 and path[-2] == 1
+            return True, is_change, format_derivation_path(path)
 
-    for pub, (leaf_hashes, deriv) in out_scope.taproot_bip32_derivations.items():
-        if deriv.fingerprint in input_fingerprints:
-            path = deriv.derivation
-            if len(path) >= 2 and path[-2] == 1:
-                return True
-
-    return False
+    return False, False, None
 
 
 
