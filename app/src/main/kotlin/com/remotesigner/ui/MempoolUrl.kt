@@ -26,3 +26,13 @@ fun mempoolAddressUrl(address: String, network: String): String {
 fun mempoolTxUrl(txid: String, network: String): String {
     return "$BASE${networkPrefix(network)}/tx/$txid"
 }
+
+/**
+ * Esplora REST API base for [network], e.g. `https://mempool.space/api` (mainnet)
+ * or `https://mempool.space/testnet/api`. Shares [networkPrefix] with the
+ * explorer links so confirmation polling and the "View on mempool.space" button
+ * can never point at different networks.
+ */
+fun mempoolApiBase(network: String): String {
+    return "$BASE${networkPrefix(network)}/api"
+}
