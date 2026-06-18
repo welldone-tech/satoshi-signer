@@ -238,12 +238,21 @@ def _classify_output(out_scope, input_fingerprints: set):
         for pub, (leaf_hashes, deriv) in out_scope.taproot_bip32_derivations.items():
             yield deriv
 
+    # Scan *all* matching owned derivations rather than trusting the first one:
+    # an internal-chain match is decisive for change, so prefer it regardless of
+    # iteration order (e.g. a multisig output carrying several owned derivations).
+    owned_path = None
     for deriv in owned_derivations():
-        if deriv.fingerprint in input_fingerprints:
-            path = deriv.derivation
-            is_change = len(path) >= 2 and path[-2] == 1
-            return True, is_change, format_derivation_path(path)
+        if deriv.fingerprint not in input_fingerprints:
+            continue
+        path = deriv.derivation
+        if owned_path is None:
+            owned_path = path
+        if len(path) >= 2 and path[-2] == 1:
+            return True, True, format_derivation_path(path)  # change is decisive
 
+    if owned_path is not None:
+        return True, False, format_derivation_path(owned_path)
     return False, False, None
 
 

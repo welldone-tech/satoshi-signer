@@ -44,6 +44,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -562,7 +564,10 @@ private fun SendNumberBadge(n: Int) {
         modifier = Modifier
             .size(22.dp)
             .clip(shapes.small)
-            .border(1.dp, colors.accent, shapes.small),
+            .border(1.dp, colors.accent, shapes.small)
+            // A bare "N" glyph is meaningless to a screen reader and a fragile
+            // test target; expose it as "Send N" and replace the child text node.
+            .clearAndSetSemantics { contentDescription = "Send $n" },
         contentAlignment = Alignment.Center,
     ) {
         Text(

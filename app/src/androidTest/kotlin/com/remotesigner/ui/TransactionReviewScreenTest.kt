@@ -171,11 +171,13 @@ class TransactionReviewScreenTest(private val darkTheme: Boolean) {
                 onSaveContact = { _, _, _ -> },
             )
         }
-        // More than one external send -> "Sending · N" with sequential 1..N badges.
+        // More than one external send -> "Sending · N" with sequential 1..N
+        // badges. Query the badges by their content description ("Send N") so
+        // the assertion targets the actual badge node, not any digit elsewhere.
         composeTestRule.onNodeWithText("Sending · 3").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("1").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("2").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("3").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Send 1").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Send 2").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Send 3").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Returns to you").performScrollTo().assertIsDisplayed()
     }
 

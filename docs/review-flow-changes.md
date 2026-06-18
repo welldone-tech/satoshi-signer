@@ -72,6 +72,12 @@ and the parenthetical "Change (your wallet)" are gone.
 - **Sequential send numbering** is the index within the external-send list, which is in
   vout order (the parser preserves vout order). It matches the order the connected device
   prompts for external outputs.
+- **No raw vout index is displayed**, by design (§3): rows are ordered in vout order
+  *within* each group, but the global PSBT vout order is not surfaced and there is no raw
+  vout marker. The device only prompts for external outputs, so a raw vout would show
+  confusing gaps; the 1..N send numbering — not raw vout — is the cross-check against the
+  device prompts. True vout is preserved in the data (`outputs` list order) for correct
+  ordering/grouping, not for display.
 - **External labels** are intentionally omitted until a contacts/labeling feature exists.
 - The **amount hero / totals** exclude every wallet-owned output (`is_mine`), so funds
   returning to the wallet (change *and* self-sends) are not counted as "sent".
