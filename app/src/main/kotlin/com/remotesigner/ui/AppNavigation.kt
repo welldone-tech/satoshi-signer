@@ -32,6 +32,7 @@ fun AppRoot(
     val relayStatuses by viewModel.relayStatuses.collectAsStateWithLifecycle()
     val nfcTagResult by viewModel.nfcTagResult.collectAsStateWithLifecycle()
     val contacts by viewModel.contacts.collectAsStateWithLifecycle(initialValue = emptyList())
+    val rateUsd by viewModel.rateUsd.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val nfcAvailable = remember { NfcAdapter.getDefaultAdapter(context) != null }
 
@@ -53,10 +54,12 @@ fun AppRoot(
             onEncryptPassphrase = { viewModel.showEncryptPassphrase() },
             contactsCount = contacts.size,
             nfcAvailable = nfcAvailable,
+            rateUsd = rateUsd,
         )
         is AppState.TransactionReview -> TransactionReviewScreen(
             state = s,
             contacts = contacts,
+            rateUsd = rateUsd,
             onSign = { viewModel.signWithTrezor() },
             onCancel = { viewModel.goHome() },
             onSaveContact = { label, fingerprint, existingId ->

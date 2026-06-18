@@ -48,6 +48,7 @@ Electrum requires a desktop computer to interact with hardware wallets. No exist
 - **Grouped, address-first transaction ledger** — the Review screen's Flow card groups outputs by who gets paid: external recipients under "Sending" (numbered 1..N in vout order to cross-check the Trezor's per-output prompts) and wallet-owned outputs under "Returns to you" (change + self-sends, with the derivation path shown), with inputs subordinated. Ownership and paths come from the PSBT's BIP32 derivations
 - **OP_RETURN display** — shows embedded text (e.g. memos) in the transaction preview
 - **Multisig status tracking** — shows which signers have signed (by fingerprint)
+- **Approximate fiat values** — an `≈ $…` USD sub-line under each amount on Home and the review screen, plus the live `1 BTC = $…` rate (from mempool.space). Display-only — hidden when offline and never blocks signing.
 - **Transaction broadcasting** to mempool.space / blockstream.info with retry and fallback
 - **Live confirmation tracking** — after broadcast, the result screen polls mempool.space and shows "In mempool" while unconfirmed, then the confirmation count (capped at "6+")
 - **Mempool links** — tap any address or txid to view it on mempool.space (auto-detects mainnet/testnet)
@@ -69,6 +70,7 @@ Kotlin/Jetpack Compose                  Python backend (via Chaquopy)
 │ ├─ InboxRepository       │            │ trezor_ui (callbacks)    │
 │ ├─ SigningOrchestrator   │            └──────────────────────────┘
 │ ├─ TransactionBroadcaster│
+│ ├─ RateRepository        │
 │ USB Bridge (UsbRequest)  │
 │ Nostr receiver (OkHttp)  │
 │ NFC reader / file picker │
@@ -80,7 +82,7 @@ Kotlin/Jetpack Compose                  Python backend (via Chaquopy)
      └───────────┘
 ```
 
-**Kotlin side** handles UI (Jetpack Compose), Android file picker, USB permission management, interrupt endpoint I/O via `UsbRequest`, and transaction broadcasting (via `TransactionBroadcaster` using OkHttp). The `SignerViewModel` is a composition root that delegates to `ContactRepository` (contact CRUD), `InboxRepository` (Nostr inbox events), `SigningOrchestrator` (USB lifecycle and Trezor signing), and `TransactionBroadcaster` (HTTP POST to mempool.space/blockstream.info). All Bitcoin and Trezor logic lives in Python.
+**Kotlin side** handles UI (Jetpack Compose), Android file picker, USB permission management, interrupt endpoint I/O via `UsbRequest`, and transaction broadcasting (via `TransactionBroadcaster` using OkHttp). The `SignerViewModel` is a composition root that delegates to `ContactRepository` (contact CRUD), `InboxRepository` (Nostr inbox events), `SigningOrchestrator` (USB lifecycle and Trezor signing), `TransactionBroadcaster` (HTTP POST to mempool.space/blockstream.info), and `RateRepository` (BTC→USD rate from mempool.space for the display-only approximate-fiat sub-lines). All Bitcoin and Trezor logic lives in Python.
 
 **Python side** uses `trezorlib` (official Trezor library) for device communication and `embit` for PSBT parsing. The PSBT-to-trezorlib conversion logic is ported from [HWI](https://github.com/bitcoin-core/HWI). A custom `trezorlib` transport bridges Android's USB stack to Python via Kotlin callbacks.
 
@@ -276,6 +278,8 @@ app/src/main/
 │   │   └── SigningOrchestrator.kt   # USB lifecycle, Trezor signing flow, callbacks
 │   ├── broadcast/
 │   │   └── TransactionBroadcaster.kt # HTTP broadcast to mempool.space/blockstream.info
+│   ├── rate/
+│   │   └── RateRepository.kt        # BTC→USD rate from mempool.space (display-only fiat)
 │   ├── viewmodel/
 │   │   ├── Models.kt                # AppState sealed class, PassphraseRequest, AccountPathRequest
 │   │   ├── SignerViewModel.kt       # State machine (Home→Review→Sign→Result→Error)
@@ -342,6 +346,7 @@ app/src/androidTest/kotlin/com/remotesigner/
 app/src/test/kotlin/com/remotesigner/
 ├── viewmodel/SignerViewModelTest.kt # ViewModel state machine (JVM, mockk)
 ├── broadcast/TransactionBroadcasterTest.kt # Broadcaster tests (JVM, MockWebServer)
+├── rate/RateRepositoryTest.kt      # Rate parser + fetch path (JVM, MockWebServer)
 ├── nostr/Bech32Test.kt             # Bech32 encoding/decoding (JVM)
 ├── nfc/NdefTextParserTest.kt       # NFC NDEF parsing (JVM, no emulator needed)
 ├── data/FingerprintValidatorTest.kt # Fingerprint validation (JVM)

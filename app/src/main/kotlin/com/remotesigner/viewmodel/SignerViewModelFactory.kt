@@ -11,6 +11,7 @@ import com.remotesigner.data.AppDatabase
 import com.remotesigner.data.ContactRepository
 import com.remotesigner.data.InboxRepository
 import com.remotesigner.nostr.NostrKeyManager
+import com.remotesigner.rate.RateRepository
 import com.remotesigner.usb.TrezorUsbManager
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -32,6 +33,8 @@ class SignerViewModelFactory(
             .build()
         val broadcaster = TransactionBroadcaster(broadcastClient)
         val confirmationChecker = ConfirmationChecker(broadcastClient)
+        // Reuse the broadcast OkHttp client for the (display-only) fiat rate.
+        val rateRepository = RateRepository(broadcastClient)
         return SignerViewModel(
             application = application,
             pythonBridge = pythonBridge,
@@ -42,6 +45,7 @@ class SignerViewModelFactory(
             keyManager = NostrKeyManager(application),
             broadcaster = broadcaster,
             confirmationChecker = confirmationChecker,
+            rateRepository = rateRepository,
         ) as T
     }
 }
