@@ -2,9 +2,17 @@ package com.remotesigner.broadcast
 
 import androidx.annotation.VisibleForTesting
 import com.remotesigner.ui.mempoolApiBase
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONObject
+import java.io.IOException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Confirmation count at or above which the Result screen stops counting and
@@ -55,8 +63,10 @@ fun confirmationStatusOf(
 
 /**
  * Polls the esplora / mempool.space REST API for a broadcast txid's network
- * status. Mirrors [TransactionBroadcaster]: a blocking call meant to run on
- * `Dispatchers.IO`, returning a typed result instead of throwing.
+ * status. Returns a typed result instead of throwing; the only exception it
+ * propagates is coroutine [CancellationException] — the in-flight HTTP call is
+ * cancelled along with the coroutine, so leaving the Result screen doesn't leave
+ * a poll request running to its timeout.
  *
  * - `GET {apiBase}/tx/{txid}/status` → `{ confirmed, block_height, block_hash }`
  * - `GET {apiBase}/blocks/tip/height` → current tip height (plain integer)
@@ -67,14 +77,18 @@ class ConfirmationChecker @VisibleForTesting internal constructor(
 ) {
     constructor(client: OkHttpClient) : this(client, ::mempoolApiBase)
 
-    /** Current [ConfirmationStatus] for [txid] on [network]. Never throws. */
-    fun check(txid: String, network: String): ConfirmationStatus {
+    /** Current [ConfirmationStatus] for [txid] on [network]. */
+    suspend fun check(txid: String, network: String): ConfirmationStatus {
         return try {
             val base = apiBase(network)
             val status = fetchStatus(base, txid) ?: return ConfirmationStatus.Unavailable
-            // Skip the extra tip request while the tx is still in the mempool.
             if (!status.confirmed) return ConfirmationStatus.InMempool
+            // A confirmed tx with no usable block height is a bad response, not a
+            // reason to fetch the tip — bail straight to Unavailable.
+            if (status.blockHeight == null) return ConfirmationStatus.Unavailable
             confirmationStatusOf(true, status.blockHeight, fetchTipHeight(base))
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             ConfirmationStatus.Unavailable
         }
@@ -82,24 +96,42 @@ class ConfirmationChecker @VisibleForTesting internal constructor(
 
     private data class TxStatus(val confirmed: Boolean, val blockHeight: Int?)
 
-    private fun fetchStatus(base: String, txid: String): TxStatus? {
-        val request = Request.Builder().url("$base/tx/$txid/status").get().build()
-        client.newCall(request).execute().use { response ->
+    private suspend fun fetchStatus(base: String, txid: String): TxStatus? {
+        client.await(Request.Builder().url("$base/tx/$txid/status").get().build()).use { response ->
             if (response.code != 200) return null
             val body = response.body?.string()?.trim().orEmpty()
             if (body.isEmpty()) return null
             val json = JSONObject(body)
             val confirmed = json.optBoolean("confirmed", false)
-            val blockHeight = if (json.has("block_height")) json.optInt("block_height") else null
+            // Strict: a present-but-null or non-integer block_height is a malformed
+            // response, not height 0. `getInt` throws on a non-integer (caught and
+            // mapped to Unavailable) instead of fabricating a huge confirmation count.
+            val blockHeight = if (json.isNull("block_height")) null else json.getInt("block_height")
             return TxStatus(confirmed, blockHeight)
         }
     }
 
-    private fun fetchTipHeight(base: String): Int? {
-        val request = Request.Builder().url("$base/blocks/tip/height").get().build()
-        client.newCall(request).execute().use { response ->
+    private suspend fun fetchTipHeight(base: String): Int? {
+        client.await(Request.Builder().url("$base/blocks/tip/height").get().build()).use { response ->
             if (response.code != 200) return null
             return response.body?.string()?.trim()?.toIntOrNull()
         }
     }
+
+    /**
+     * Suspending [OkHttpClient] call that cancels the underlying [Call] when the
+     * coroutine is cancelled, so a poll left in flight doesn't outlive the screen.
+     */
+    private suspend fun OkHttpClient.await(request: Request): Response =
+        suspendCancellableCoroutine { cont ->
+            val call = newCall(request)
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onResponse(call: Call, response: Response) = cont.resume(response)
+
+                override fun onFailure(call: Call, e: IOException) {
+                    if (!cont.isCancelled) cont.resumeWithException(e)
+                }
+            })
+        }
 }

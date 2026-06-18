@@ -79,7 +79,7 @@ class SignerViewModelTest {
         every { orchestrator.passphraseRequest } returns MutableStateFlow(null)
         every { orchestrator.accountPathRequest } returns MutableStateFlow(null)
         // Default: tx sits in the mempool. Individual tests override as needed.
-        every { confirmationChecker.check(any(), any()) } returns ConfirmationStatus.InMempool
+        coEvery { confirmationChecker.check(any(), any()) } returns ConfirmationStatus.InMempool
 
         vm = SignerViewModel(
             app, pythonBridge, contactRepo, inboxRepo,
@@ -376,7 +376,7 @@ class SignerViewModelTest {
 
         every { broadcaster.broadcast("0200abcd", "testnet4") } returns
             BroadcastResult(status = "ok", txid = "tx123abc")
-        every { confirmationChecker.check("tx123abc", "testnet4") } returns
+        coEvery { confirmationChecker.check("tx123abc", "testnet4") } returns
             ConfirmationStatus.Confirmed(2)
 
         vm.broadcast("testnet4")
@@ -394,7 +394,7 @@ class SignerViewModelTest {
 
         every { broadcaster.broadcast("0200abcd", "testnet4") } returns
             BroadcastResult(status = "ok", txid = "tx123abc")
-        every { confirmationChecker.check("tx123abc", "testnet4") } returns
+        coEvery { confirmationChecker.check("tx123abc", "testnet4") } returns
             ConfirmationStatus.InMempool
 
         vm.broadcast("testnet4")
@@ -412,7 +412,7 @@ class SignerViewModelTest {
 
         every { broadcaster.broadcast("0200abcd", "testnet4") } returns
             BroadcastResult(status = "ok", txid = "tx123abc")
-        every { confirmationChecker.check("tx123abc", "testnet4") } returns
+        coEvery { confirmationChecker.check("tx123abc", "testnet4") } returns
             ConfirmationStatus.Confirmed(CONFIRMATION_CAP)
 
         vm.broadcast("testnet4")
@@ -425,7 +425,7 @@ class SignerViewModelTest {
 
     @Test
     fun `reopening a broadcast inbox item resumes confirmation polling`() = runBlocking {
-        every { confirmationChecker.check("txidABC", "testnet4") } returns
+        coEvery { confirmationChecker.check("txidABC", "testnet4") } returns
             ConfirmationStatus.Confirmed(4)
         val item = testInboxItem(
             status = InboxStatus.BROADCAST,
@@ -454,7 +454,7 @@ class SignerViewModelTest {
         vm.openInboxResult(item)
         awaitState { it is AppState.Result }
 
-        verify(exactly = 0) { confirmationChecker.check(any(), any()) }
+        coVerify(exactly = 0) { confirmationChecker.check(any(), any()) }
     }
 
     @Test

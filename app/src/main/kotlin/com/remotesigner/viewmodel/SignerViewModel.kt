@@ -382,9 +382,10 @@ class SignerViewModel(
         val network = result.network
         confirmationJob = viewModelScope.launch {
             while (isActive) {
-                val status = withContext(Dispatchers.IO) {
-                    confirmationChecker.check(txid, network)
-                }
+                // check() suspends on a cancellation-aware HTTP call — no need to
+                // wrap it in withContext(IO), and leaving the screen cancels the
+                // in-flight request with the job.
+                val status = confirmationChecker.check(txid, network)
                 _state.update { state ->
                     // Guard against a stale poller writing onto a newer result.
                     if (state is AppState.Result && state.txid == txid) {

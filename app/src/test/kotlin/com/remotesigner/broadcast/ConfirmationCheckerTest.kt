@@ -1,5 +1,6 @@
 package com.remotesigner.broadcast
 
+import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -108,10 +109,13 @@ class ConfirmationCheckerTest {
         return ConfirmationChecker(client = OkHttpClient(), apiBase = { base })
     }
 
+    private fun ConfirmationChecker.checkNow(txid: String, network: String): ConfirmationStatus =
+        runBlocking { check(txid, network) }
+
     @Test
     fun `mempool tx returns InMempool without a tip request`() {
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"confirmed":false}"""))
-        val result = checker().check("txid", "main")
+        val result = checker().checkNow("txid", "main")
         assertEquals(ConfirmationStatus.InMempool, result)
         // Only the status endpoint is hit — no tip lookup while unconfirmed.
         assertEquals(1, server.requestCount)
@@ -125,7 +129,7 @@ class ConfirmationCheckerTest {
                 .setBody("""{"confirmed":true,"block_height":800000,"block_hash":"abc"}"""),
         )
         server.enqueue(MockResponse().setResponseCode(200).setBody("800002"))
-        val result = checker().check("txid", "main")
+        val result = checker().checkNow("txid", "main")
         assertEquals(ConfirmationStatus.Confirmed(3), result)
         assertEquals(2, server.requestCount)
         assertEquals("/api/tx/txid/status", server.takeRequest().path)
@@ -139,20 +143,42 @@ class ConfirmationCheckerTest {
                 .setBody("""{"confirmed":true,"block_height":800000}"""),
         )
         server.enqueue(MockResponse().setResponseCode(200).setBody("800100"))
-        val result = checker().check("txid", "main")
+        val result = checker().checkNow("txid", "main")
         assertEquals(ConfirmationStatus.Confirmed(CONFIRMATION_CAP), result)
     }
 
     @Test
     fun `non-200 status response is Unavailable`() {
         server.enqueue(MockResponse().setResponseCode(404).setBody("Transaction not found"))
-        assertEquals(ConfirmationStatus.Unavailable, checker().check("txid", "main"))
+        assertEquals(ConfirmationStatus.Unavailable, checker().checkNow("txid", "main"))
     }
 
     @Test
     fun `malformed status body is Unavailable`() {
         server.enqueue(MockResponse().setResponseCode(200).setBody("not json"))
-        assertEquals(ConfirmationStatus.Unavailable, checker().check("txid", "main"))
+        assertEquals(ConfirmationStatus.Unavailable, checker().checkNow("txid", "main"))
+    }
+
+    @Test
+    fun `confirmed with null block_height is Unavailable, not a fake count`() {
+        // Regression: optInt would coerce a JSON-null height to 0 and report 6+.
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setBody("""{"confirmed":true,"block_height":null}"""),
+        )
+        val result = checker().checkNow("txid", "main")
+        assertEquals(ConfirmationStatus.Unavailable, result)
+        // No tip lookup is attempted once the height is known-bad.
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `confirmed with non-integer block_height is Unavailable`() {
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setBody("""{"confirmed":true,"block_height":"oops"}"""),
+        )
+        assertEquals(ConfirmationStatus.Unavailable, checker().checkNow("txid", "main"))
     }
 
     @Test
@@ -162,7 +188,7 @@ class ConfirmationCheckerTest {
                 .setBody("""{"confirmed":true,"block_height":800000}"""),
         )
         server.enqueue(MockResponse().setResponseCode(500).setBody("oops"))
-        assertEquals(ConfirmationStatus.Unavailable, checker().check("txid", "main"))
+        assertEquals(ConfirmationStatus.Unavailable, checker().checkNow("txid", "main"))
     }
 
     @Test
@@ -172,13 +198,13 @@ class ConfirmationCheckerTest {
             client = OkHttpClient(),
             apiBase = { "http://127.0.0.1:1/api" },
         )
-        assertEquals(ConfirmationStatus.Unavailable, deadChecker.check("txid", "main"))
+        assertEquals(ConfirmationStatus.Unavailable, deadChecker.checkNow("txid", "main"))
     }
 
     @Test
     fun `status request targets the txid status path`() {
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"confirmed":false}"""))
-        checker().check("deadbeef", "main")
+        checker().checkNow("deadbeef", "main")
         assertTrue(server.takeRequest().path!!.endsWith("/tx/deadbeef/status"))
     }
 }
