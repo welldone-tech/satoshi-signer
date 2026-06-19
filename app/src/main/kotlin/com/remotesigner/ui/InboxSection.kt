@@ -51,6 +51,7 @@ fun InboxSection(
     onSign: (InboxItemEntity) -> Unit,
     onDelete: (InboxItemEntity) -> Unit,
     onItemTap: (InboxItemEntity) -> Unit = {},
+    rateUsd: Double? = null,
 ) {
     if (items.isEmpty()) {
         InboxEmptyCard()
@@ -58,7 +59,13 @@ fun InboxSection(
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items.forEach { item ->
-            InboxItemCard(item = item, onSign = onSign, onDelete = onDelete, onItemTap = onItemTap)
+            InboxItemCard(
+                item = item,
+                onSign = onSign,
+                onDelete = onDelete,
+                onItemTap = onItemTap,
+                rateUsd = rateUsd,
+            )
         }
     }
 }
@@ -112,6 +119,7 @@ fun InboxItemCard(
     onSign: (InboxItemEntity) -> Unit,
     onDelete: (InboxItemEntity) -> Unit,
     onItemTap: (InboxItemEntity) -> Unit = {},
+    rateUsd: Double? = null,
 ) {
     val colors = LocalVaultColors.current
     val typography = LocalVaultTypography.current
@@ -156,6 +164,15 @@ fun InboxItemCard(
                                 style = typography.bodyDim.copy(color = colors.textMute),
                             )
                         }
+                    }
+                    // Approximate fiat sub-line (display-only) — shown only when
+                    // the amount parsed and a live rate is available.
+                    if (item.amountSats != null && rateUsd != null) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = formatFiatApprox(item.amountSats, rateUsd),
+                            style = typography.bodyDim.copy(color = colors.textMute),
+                        )
                     }
                 }
                 StatusPill(item.status)

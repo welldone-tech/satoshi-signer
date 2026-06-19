@@ -21,6 +21,7 @@ import com.remotesigner.data.InboxItemEntity
 import com.remotesigner.data.InboxStatus
 import com.remotesigner.nostr.NostrKeyManager
 import com.remotesigner.nostr.NostrReceiver
+import com.remotesigner.rate.RateRepository
 import com.remotesigner.usb.SigningBridge
 import com.remotesigner.usb.TrezorUsbManager
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,7 @@ class SignerViewModel(
     val keyManager: NostrKeyManager,
     private val broadcaster: TransactionBroadcaster,
     private val confirmationChecker: ConfirmationChecker,
+    private val rateRepository: RateRepository,
     private val confirmationPollIntervalMs: Long = 30_000L,
 ) : AndroidViewModel(application) {
 
@@ -53,6 +55,9 @@ class SignerViewModel(
     val state: StateFlow<AppState> = _state.asStateFlow()
 
     val contacts = contactRepository.allWithFingerprints
+
+    /** BTC→USD rate for the approximate (display-only) fiat sub-lines; null until fetched. */
+    val rateUsd: StateFlow<Double?> = rateRepository.rateUsd
 
     private var currentPsbtBytes: ByteArray? = null
     private var currentNetwork: String = "main"
@@ -124,6 +129,9 @@ class SignerViewModel(
             val ids = inboxRepository.cleanupAndSeedIds()
             if (ids.isNotEmpty()) nostrReceiver.seedSeenIds(ids)
         }
+        // Display-only fiat rate for the Home inbox cards; refreshed again per
+        // review in parsePsbt. Never blocks signing — failures keep rate null.
+        viewModelScope.launch { rateRepository.refresh() }
     }
 
     fun startNostrReceiver() {
@@ -188,6 +196,9 @@ class SignerViewModel(
     }
 
     private suspend fun parsePsbt(bytes: ByteArray) {
+        // Freshen the fiat rate for the Review screen; fire-and-forget so a slow
+        // or failing rate fetch never delays or blocks showing the transaction.
+        viewModelScope.launch { rateRepository.refresh() }
         try {
             val result = withContext(Dispatchers.IO) {
                 pythonBridge.parsePsbt(bytes)

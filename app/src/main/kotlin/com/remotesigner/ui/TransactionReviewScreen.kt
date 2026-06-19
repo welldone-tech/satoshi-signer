@@ -76,6 +76,7 @@ fun TransactionReviewScreen(
     onSign: () -> Unit,
     onCancel: () -> Unit,
     onSaveContact: (label: String, fingerprint: String, existingContactId: Long?) -> Unit,
+    rateUsd: Double? = null,
 ) {
     var showAddDialog by remember { mutableStateOf<SignerInfo?>(null) }
     val colors = LocalVaultColors.current
@@ -134,7 +135,7 @@ fun TransactionReviewScreen(
                     Spacer(Modifier.height(8.dp))
                 }
 
-                AmountHero(totalSentSats = state.totalSent)
+                AmountHero(totalSentSats = state.totalSent, rateUsd = rateUsd)
 
                 Spacer(Modifier.height(18.dp))
                 SectionEyebrow("Sanity checks")
@@ -144,7 +145,7 @@ fun TransactionReviewScreen(
                 Spacer(Modifier.height(22.dp))
                 SectionEyebrow("Flow")
                 Spacer(Modifier.height(8.dp))
-                FlowCard(state)
+                FlowCard(state, rateUsd = rateUsd)
 
                 val memos = state.outputs.filter { it.hasMemo() }.map { it.opReturn!! }
                 if (memos.isNotEmpty()) {
@@ -173,6 +174,7 @@ fun TransactionReviewScreen(
                 TotalsCard(
                     totalSentSats = state.totalSent,
                     feeSats = state.fee,
+                    rateUsd = rateUsd,
                 )
 
                 Spacer(Modifier.height(ctaHeightDp))
@@ -220,7 +222,7 @@ private fun SectionEyebrow(text: String) {
 }
 
 @Composable
-private fun AmountHero(totalSentSats: Long) {
+private fun AmountHero(totalSentSats: Long, rateUsd: Double?) {
     val colors = LocalVaultColors.current
     val typography = LocalVaultTypography.current
     Column(modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)) {
@@ -241,6 +243,14 @@ private fun AmountHero(totalSentSats: Long) {
                 text = "BTC",
                 style = typography.monoSmall.copy(color = colors.textMute),
                 modifier = Modifier.padding(bottom = 6.dp),
+            )
+        }
+        // Approximate fiat + live rate (display-only); hidden when offline.
+        if (rateUsd != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "${formatFiatApprox(totalSentSats, rateUsd)} · ${formatBtcRate(rateUsd)}",
+                style = typography.monoSmall.copy(color = colors.textMute),
             )
         }
     }
@@ -326,7 +336,7 @@ private fun feeSizeRow(feeSats: Long, totalSentSats: Long): RiskRowData? {
  * PSBT's vout order is preserved within each group.
  */
 @Composable
-private fun FlowCard(state: AppState.TransactionReview) {
+private fun FlowCard(state: AppState.TransactionReview, rateUsd: Double?) {
     // External recipients vs wallet-owned (change + self). OP_RETURN outputs
     // stay out of the Flow (rendered in the Memo card). List order == vout
     // order, so the send numbering below is sequential in vout order.
@@ -345,7 +355,7 @@ private fun FlowCard(state: AppState.TransactionReview) {
                 FlowGroupLabel("From your wallet")
                 state.inputs.forEachIndexed { i, input ->
                     if (i > 0) HairlineDivider()
-                    InputFlowRow(input = input, network = state.network)
+                    InputFlowRow(input = input, network = state.network, rateUsd = rateUsd)
                 }
                 precededByGroup = true
             }
@@ -359,6 +369,7 @@ private fun FlowCard(state: AppState.TransactionReview) {
                         out = out,
                         network = state.network,
                         number = if (numberSends) i + 1 else null,
+                        rateUsd = rateUsd,
                     )
                 }
                 precededByGroup = true
@@ -371,13 +382,13 @@ private fun FlowCard(state: AppState.TransactionReview) {
                 )
                 returns.forEachIndexed { i, out ->
                     if (i > 0) HairlineDivider()
-                    ReturnFlowRow(out = out, network = state.network)
+                    ReturnFlowRow(out = out, network = state.network, rateUsd = rateUsd)
                 }
                 precededByGroup = true
             }
 
             if (precededByGroup) HairlineDivider()
-            FeeFlowRow(feeSats = state.fee, subtitle = feeSubtitle)
+            FeeFlowRow(feeSats = state.fee, subtitle = feeSubtitle, rateUsd = rateUsd)
         }
     }
 }
@@ -428,8 +439,10 @@ private fun FlowAddressLine(
     amountBtc: String,
     addressColor: Color,
     amountColor: Color,
+    amountFiat: String? = null,
     caption: (@Composable () -> Unit)? = null,
 ) {
+    val colors = LocalVaultColors.current
     val typography = LocalVaultTypography.current
     Column {
         Row(
@@ -440,10 +453,20 @@ private fun FlowAddressLine(
             Box(modifier = Modifier.weight(1f)) {
                 TappableAddress(address = address, network = network, color = addressColor)
             }
-            Text(
-                text = amountBtc,
-                style = typography.mono.copy(color = amountColor),
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = amountBtc,
+                    style = typography.mono.copy(color = amountColor),
+                )
+                // Approximate fiat sub-line (display-only); hidden when offline.
+                if (amountFiat != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = amountFiat,
+                        style = typography.monoSmall.copy(color = colors.textMute),
+                    )
+                }
+            }
         }
         if (caption != null) {
             Spacer(Modifier.height(3.dp))
@@ -453,7 +476,7 @@ private fun FlowAddressLine(
 }
 
 @Composable
-private fun InputFlowRow(input: TxInput, network: String) {
+private fun InputFlowRow(input: TxInput, network: String, rateUsd: Double?) {
     val colors = LocalVaultColors.current
     FlowRowScaffold(leading = { InputChip() }) {
         FlowAddressLine(
@@ -462,12 +485,13 @@ private fun InputFlowRow(input: TxInput, network: String) {
             amountBtc = formatBtc(input.amount),
             addressColor = colors.textMute,
             amountColor = colors.textDim,
+            amountFiat = rateUsd?.let { formatFiatApprox(input.amount, it) },
         )
     }
 }
 
 @Composable
-private fun SendFlowRow(out: TxOutput, network: String, number: Int?) {
+private fun SendFlowRow(out: TxOutput, network: String, number: Int?, rateUsd: Double?) {
     val colors = LocalVaultColors.current
     FlowRowScaffold(
         leading = {
@@ -484,12 +508,13 @@ private fun SendFlowRow(out: TxOutput, network: String, number: Int?) {
             amountBtc = formatBtc(out.amount),
             addressColor = colors.text,
             amountColor = colors.text,
+            amountFiat = rateUsd?.let { formatFiatApprox(out.amount, it) },
         )
     }
 }
 
 @Composable
-private fun ReturnFlowRow(out: TxOutput, network: String) {
+private fun ReturnFlowRow(out: TxOutput, network: String, rateUsd: Double?) {
     val colors = LocalVaultColors.current
     FlowRowScaffold(
         leading = { IconPainted(icon = AppIcons.ArrowReturn, tint = colors.good, sizeDp = 14) },
@@ -500,13 +525,14 @@ private fun ReturnFlowRow(out: TxOutput, network: String) {
             amountBtc = formatBtc(out.amount),
             addressColor = colors.text,
             amountColor = colors.text,
+            amountFiat = rateUsd?.let { formatFiatApprox(out.amount, it) },
             caption = { ReturnCaption(isChange = out.isChange, path = out.derivationPath) },
         )
     }
 }
 
 @Composable
-private fun FeeFlowRow(feeSats: Long, subtitle: String) {
+private fun FeeFlowRow(feeSats: Long, subtitle: String, rateUsd: Double?) {
     val colors = LocalVaultColors.current
     val typography = LocalVaultTypography.current
     FlowRowScaffold(
@@ -528,10 +554,20 @@ private fun FeeFlowRow(feeSats: Long, subtitle: String) {
                     style = typography.bodyDim.copy(color = colors.text),
                     modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = formatBtc(feeSats),
-                    style = typography.mono.copy(color = colors.text),
-                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = formatBtc(feeSats),
+                        style = typography.mono.copy(color = colors.text),
+                    )
+                    // Approximate fiat sub-line (display-only); hidden when offline.
+                    if (rateUsd != null) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = formatFiatApprox(feeSats, rateUsd),
+                            style = typography.monoSmall.copy(color = colors.textMute),
+                        )
+                    }
+                }
             }
             if (subtitle.isNotEmpty()) {
                 Spacer(Modifier.height(3.dp))
@@ -639,20 +675,23 @@ private fun SignersCard(
 }
 
 @Composable
-private fun TotalsCard(totalSentSats: Long, feeSats: Long) {
+private fun TotalsCard(totalSentSats: Long, feeSats: Long, rateUsd: Double?) {
     val colors = LocalVaultColors.current
     val typography = LocalVaultTypography.current
     val totalFromWallet = totalSentSats + feeSats
+    fun fiat(sats: Long): String? = rateUsd?.let { formatFiatApprox(sats, it) }
     VaultCard {
         Column {
             TotalsRow(
                 label = "You're sending",
                 value = "${formatBtc(totalSentSats)} BTC",
+                subValue = fiat(totalSentSats),
                 showDivider = true,
             )
             TotalsRow(
                 label = "Fee",
                 value = "${formatBtc(feeSats)} BTC",
+                subValue = fiat(feeSats),
                 showDivider = true,
             )
             Spacer(Modifier.height(10.dp))
@@ -668,22 +707,36 @@ private fun TotalsCard(totalSentSats: Long, feeSats: Long) {
                     style = typography.bodyDim.copy(color = colors.textDim),
                     modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = "${formatBtc(totalFromWallet)} BTC",
-                    style = typography.mono.copy(
-                        color = colors.text,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    textAlign = TextAlign.End,
-                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "${formatBtc(totalFromWallet)} BTC",
+                        style = typography.mono.copy(
+                            color = colors.text,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        textAlign = TextAlign.End,
+                    )
+                    fiat(totalFromWallet)?.let {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = it,
+                            style = typography.monoSmall.copy(color = colors.textMute),
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun TotalsRow(label: String, value: String, showDivider: Boolean) {
+private fun TotalsRow(
+    label: String,
+    value: String,
+    showDivider: Boolean,
+    subValue: String? = null,
+) {
     val colors = LocalVaultColors.current
     val typography = LocalVaultTypography.current
     Column {
@@ -699,11 +752,21 @@ private fun TotalsRow(label: String, value: String, showDivider: Boolean) {
                 style = typography.bodyDim.copy(color = colors.textDim),
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                text = value,
-                style = typography.mono.copy(color = colors.text),
-                textAlign = TextAlign.End,
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = value,
+                    style = typography.mono.copy(color = colors.text),
+                    textAlign = TextAlign.End,
+                )
+                if (subValue != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subValue,
+                        style = typography.monoSmall.copy(color = colors.textMute),
+                        textAlign = TextAlign.End,
+                    )
+                }
+            }
         }
         if (showDivider) {
             Box(

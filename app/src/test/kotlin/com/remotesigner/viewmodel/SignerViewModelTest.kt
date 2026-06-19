@@ -18,6 +18,7 @@ import com.remotesigner.data.InboxRepository
 import com.remotesigner.data.InboxItemEntity
 import com.remotesigner.data.InboxStatus
 import com.remotesigner.nostr.NostrKeyManager
+import com.remotesigner.rate.RateRepository
 import com.remotesigner.usb.TrezorUsbManager
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -57,6 +58,7 @@ class SignerViewModelTest {
     private lateinit var keyManager: NostrKeyManager
     private lateinit var broadcaster: TransactionBroadcaster
     private lateinit var confirmationChecker: ConfirmationChecker
+    private lateinit var rateRepository: RateRepository
     private lateinit var vm: SignerViewModel
 
     @Before
@@ -72,6 +74,7 @@ class SignerViewModelTest {
         keyManager = mockk(relaxed = true)
         broadcaster = mockk()
         confirmationChecker = mockk()
+        rateRepository = mockk(relaxed = true)
 
         every { contactRepo.allWithFingerprints } returns flowOf(emptyList())
         every { inboxRepo.items } returns flowOf(emptyList())
@@ -80,10 +83,12 @@ class SignerViewModelTest {
         every { orchestrator.accountPathRequest } returns MutableStateFlow(null)
         // Default: tx sits in the mempool. Individual tests override as needed.
         coEvery { confirmationChecker.check(any(), any()) } returns ConfirmationStatus.InMempool
+        every { rateRepository.rateUsd } returns MutableStateFlow(null)
+        coEvery { rateRepository.refresh() } returns Unit
 
         vm = SignerViewModel(
             app, pythonBridge, contactRepo, inboxRepo,
-            orchestrator, trezorUsb, keyManager, broadcaster, confirmationChecker,
+            orchestrator, trezorUsb, keyManager, broadcaster, confirmationChecker, rateRepository,
         )
     }
 

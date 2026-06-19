@@ -81,6 +81,7 @@ fun HomeScreen(
     onEncryptPassphrase: () -> Unit = {},
     contactsCount: Int = 0,
     nfcAvailable: Boolean = false,
+    rateUsd: Double? = null,
 ) {
     val colors = LocalVaultColors.current
     val launcher = rememberLauncherForActivityResult(
@@ -131,6 +132,7 @@ fun HomeScreen(
             onSign = onSignInboxItem,
             onDelete = onDeleteInboxItem,
             onItemTap = onItemTap,
+            rateUsd = rateUsd,
         )
 
         Spacer(modifier = Modifier.height(20.dp))
