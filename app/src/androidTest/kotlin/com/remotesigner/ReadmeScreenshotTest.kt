@@ -81,6 +81,9 @@ class ReadmeScreenshotTest {
                     onDeleteInboxItem = {},
                     contactsCount = 3,
                     nfcAvailable = true,
+                    // Live BTC→USD rate so the inbox cards' approximate-fiat
+                    // sub-lines render in the capture (hidden when rateUsd is null).
+                    rateUsd = 96453.0,
                 )
             }
         }
@@ -97,6 +100,10 @@ class ReadmeScreenshotTest {
                     onSign = {},
                     onCancel = {},
                     onSaveContact = { _, _, _ -> },
+                    // Render with a live BTC→USD rate so the approximate-fiat
+                    // sub-lines (hero ≈ $… · 1 BTC = $…, flow rows, totals) show
+                    // in the README capture — they're hidden when rateUsd is null.
+                    rateUsd = 96453.0,
                 )
             }
         }
