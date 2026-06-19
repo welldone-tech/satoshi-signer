@@ -3,6 +3,9 @@ package com.remotesigner.viewmodel
 import android.app.Application
 import com.remotesigner.bridge.ParsedPsbtResult
 import com.remotesigner.broadcast.BroadcastResult
+import com.remotesigner.broadcast.CONFIRMATION_CAP
+import com.remotesigner.broadcast.ConfirmationChecker
+import com.remotesigner.broadcast.ConfirmationStatus
 import com.remotesigner.broadcast.TransactionBroadcaster
 import com.remotesigner.bridge.PythonBridgeInterface
 import com.remotesigner.bridge.SignerInfo
@@ -53,6 +56,7 @@ class SignerViewModelTest {
     private lateinit var trezorUsb: TrezorUsbManager
     private lateinit var keyManager: NostrKeyManager
     private lateinit var broadcaster: TransactionBroadcaster
+    private lateinit var confirmationChecker: ConfirmationChecker
     private lateinit var vm: SignerViewModel
 
     @Before
@@ -67,16 +71,19 @@ class SignerViewModelTest {
         trezorUsb = mockk(relaxed = true)
         keyManager = mockk(relaxed = true)
         broadcaster = mockk()
+        confirmationChecker = mockk()
 
         every { contactRepo.allWithFingerprints } returns flowOf(emptyList())
         every { inboxRepo.items } returns flowOf(emptyList())
         coEvery { inboxRepo.cleanupAndSeedIds() } returns emptySet()
         every { orchestrator.passphraseRequest } returns MutableStateFlow(null)
         every { orchestrator.accountPathRequest } returns MutableStateFlow(null)
+        // Default: tx sits in the mempool. Individual tests override as needed.
+        coEvery { confirmationChecker.check(any(), any()) } returns ConfirmationStatus.InMempool
 
         vm = SignerViewModel(
             app, pythonBridge, contactRepo, inboxRepo,
-            orchestrator, trezorUsb, keyManager, broadcaster,
+            orchestrator, trezorUsb, keyManager, broadcaster, confirmationChecker,
         )
     }
 
@@ -358,6 +365,96 @@ class SignerViewModelTest {
         assertEquals(AppState.Home, vm.state.value)
         vm.broadcast("testnet4")
         assertEquals(AppState.Home, vm.state.value)
+    }
+
+    // ===== Confirmation polling =====
+
+    @Test
+    fun `broadcast success surfaces live confirmation status`() = runBlocking {
+        loadAndSign(SigningResult.Complete(rawHex = "0200abcd", network = "test"))
+        awaitState { it is AppState.Result }
+
+        every { broadcaster.broadcast("0200abcd", "testnet4") } returns
+            BroadcastResult(status = "ok", txid = "tx123abc")
+        coEvery { confirmationChecker.check("tx123abc", "testnet4") } returns
+            ConfirmationStatus.Confirmed(2)
+
+        vm.broadcast("testnet4")
+        val state = awaitState {
+            it is AppState.Result && it.confirmationStatus != null
+        } as AppState.Result
+
+        assertEquals(ConfirmationStatus.Confirmed(2), state.confirmationStatus)
+    }
+
+    @Test
+    fun `polling surfaces in-mempool status while unconfirmed`() = runBlocking {
+        loadAndSign(SigningResult.Complete(rawHex = "0200abcd", network = "test"))
+        awaitState { it is AppState.Result }
+
+        every { broadcaster.broadcast("0200abcd", "testnet4") } returns
+            BroadcastResult(status = "ok", txid = "tx123abc")
+        coEvery { confirmationChecker.check("tx123abc", "testnet4") } returns
+            ConfirmationStatus.InMempool
+
+        vm.broadcast("testnet4")
+        val state = awaitState {
+            it is AppState.Result && it.confirmationStatus != null
+        } as AppState.Result
+
+        assertEquals(ConfirmationStatus.InMempool, state.confirmationStatus)
+    }
+
+    @Test
+    fun `polling surfaces capped confirmations`() = runBlocking {
+        loadAndSign(SigningResult.Complete(rawHex = "0200abcd", network = "test"))
+        awaitState { it is AppState.Result }
+
+        every { broadcaster.broadcast("0200abcd", "testnet4") } returns
+            BroadcastResult(status = "ok", txid = "tx123abc")
+        coEvery { confirmationChecker.check("tx123abc", "testnet4") } returns
+            ConfirmationStatus.Confirmed(CONFIRMATION_CAP)
+
+        vm.broadcast("testnet4")
+        val state = awaitState {
+            it is AppState.Result && it.confirmationStatus is ConfirmationStatus.Confirmed
+        } as AppState.Result
+
+        assertEquals(ConfirmationStatus.Confirmed(CONFIRMATION_CAP), state.confirmationStatus)
+    }
+
+    @Test
+    fun `reopening a broadcast inbox item resumes confirmation polling`() = runBlocking {
+        coEvery { confirmationChecker.check("txidABC", "testnet4") } returns
+            ConfirmationStatus.Confirmed(4)
+        val item = testInboxItem(
+            status = InboxStatus.BROADCAST,
+            rawHex = "0200abcd",
+            txid = "txidABC",
+            network = "testnet4",
+        )
+
+        vm.openInboxResult(item)
+        val state = awaitState {
+            it is AppState.Result && it.confirmationStatus != null
+        } as AppState.Result
+
+        assertEquals(ConfirmationStatus.Confirmed(4), state.confirmationStatus)
+    }
+
+    @Test
+    fun `reopening a signed (not broadcast) inbox item does not poll`() = runBlocking {
+        val item = testInboxItem(
+            status = InboxStatus.SIGNED,
+            rawHex = "0200abcd",
+            txid = null,
+            network = "test",
+        )
+
+        vm.openInboxResult(item)
+        awaitState { it is AppState.Result }
+
+        coVerify(exactly = 0) { confirmationChecker.check(any(), any()) }
     }
 
     @Test

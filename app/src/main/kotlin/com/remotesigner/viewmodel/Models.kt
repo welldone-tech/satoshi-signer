@@ -4,6 +4,7 @@ import com.remotesigner.bridge.SignerInfo
 import com.remotesigner.bridge.SigningCallbackImpl
 import com.remotesigner.bridge.TxInput
 import com.remotesigner.bridge.TxOutput
+import com.remotesigner.broadcast.ConfirmationStatus
 
 sealed class AppState {
     data object Home : AppState()
@@ -31,6 +32,7 @@ sealed class AppState {
         val network: String = "main",
         val amountSats: Long? = null,
         val feeSats: Long? = null,
+        val confirmationStatus: ConfirmationStatus? = null,
     ) : AppState() {
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
@@ -43,7 +45,8 @@ sealed class AppState {
                 errorMessage == other.errorMessage &&
                 network == other.network &&
                 amountSats == other.amountSats &&
-                feeSats == other.feeSats
+                feeSats == other.feeSats &&
+                confirmationStatus == other.confirmationStatus
         }
 
         override fun hashCode(): Int {
@@ -56,6 +59,7 @@ sealed class AppState {
             result = 31 * result + network.hashCode()
             result = 31 * result + (amountSats?.hashCode() ?: 0)
             result = 31 * result + (feeSats?.hashCode() ?: 0)
+            result = 31 * result + (confirmationStatus?.hashCode() ?: 0)
             return result
         }
     }

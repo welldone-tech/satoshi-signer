@@ -118,6 +118,10 @@ dependencies {
     testImplementation("io.mockk:mockk:1.13.13")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
     testImplementation(libs.okhttp.mockwebserver)
+    // The android.jar org.json stub returns default values under
+    // `unitTests.isReturnDefaultValues`, so provide the real implementation for
+    // JVM tests that parse esplora JSON (ConfirmationChecker).
+    testImplementation("org.json:json:20240303")
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(libs.espresso.core)

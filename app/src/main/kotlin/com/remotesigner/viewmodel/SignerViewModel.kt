@@ -6,6 +6,9 @@ import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.remotesigner.bridge.PythonBridgeInterface
+import com.remotesigner.broadcast.CONFIRMATION_CAP
+import com.remotesigner.broadcast.ConfirmationChecker
+import com.remotesigner.broadcast.ConfirmationStatus
 import com.remotesigner.broadcast.TransactionBroadcaster
 import com.remotesigner.bridge.SigningOrchestrator
 import com.remotesigner.bridge.SigningResult
@@ -22,6 +25,8 @@ import com.remotesigner.usb.SigningBridge
 import com.remotesigner.usb.TrezorUsbManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +45,8 @@ class SignerViewModel(
     val trezorUsb: TrezorUsbManager,
     val keyManager: NostrKeyManager,
     private val broadcaster: TransactionBroadcaster,
+    private val confirmationChecker: ConfirmationChecker,
+    private val confirmationPollIntervalMs: Long = 30_000L,
 ) : AndroidViewModel(application) {
 
     private val _state = MutableStateFlow<AppState>(AppState.Home)
@@ -53,6 +60,7 @@ class SignerViewModel(
     private var currentAmountSats: Long? = null
     private var currentFeeSats: Long? = null
     private var signingJob: Job? = null
+    private var confirmationJob: Job? = null
     val passphraseRequest: StateFlow<PassphraseRequest?> = signingOrchestrator.passphraseRequest
     val accountPathRequest: StateFlow<AccountPathRequest?> = signingOrchestrator.accountPathRequest
 
@@ -147,6 +155,7 @@ class SignerViewModel(
         // surfacing values from a previously-parsed PSBT.
         currentAmountSats = null
         currentFeeSats = null
+        stopConfirmationPolling()
         _state.value = AppState.Result(
             isComplete = true,
             rawHex = item.rawHex,
@@ -154,6 +163,8 @@ class SignerViewModel(
             broadcastStatus = if (item.txid != null) BroadcastStatus.SUCCESS else null,
             network = item.network,
         )
+        // Reopened broadcast items already have a txid — resume live tracking.
+        if (item.txid != null) startConfirmationPolling()
     }
 
     fun loadPsbt(uri: Uri) {
@@ -309,9 +320,15 @@ class SignerViewModel(
     fun broadcast(targetNetwork: String) {
         val rawHex = (_state.value as? AppState.Result)?.rawHex ?: return
 
+        // A re-broadcast (e.g. retry after a failure) supersedes any poller from
+        // a prior attempt; clear the stale confirmation status too.
+        stopConfirmationPolling()
         _state.update { state ->
-            if (state is AppState.Result) state.copy(broadcastStatus = BroadcastStatus.IN_FLIGHT)
-            else state
+            if (state is AppState.Result) {
+                state.copy(broadcastStatus = BroadcastStatus.IN_FLIGHT, confirmationStatus = null)
+            } else {
+                state
+            }
         }
 
         viewModelScope.launch {
@@ -332,6 +349,7 @@ class SignerViewModel(
                     if (inboxId != null && result.txid != null) {
                         inboxRepository.updateBroadcast(inboxId, InboxStatus.BROADCAST, result.txid, targetNetwork)
                     }
+                    startConfirmationPolling()
                 } else {
                     _state.update { state ->
                         if (state is AppState.Result) state.copy(
@@ -349,7 +367,46 @@ class SignerViewModel(
         }
     }
 
+    /**
+     * Polls the esplora/mempool.space API for the broadcast txid's live status
+     * and folds it into [AppState.Result.confirmationStatus]. Only runs once a tx
+     * is actually on the network (broadcast succeeded with a txid) — the network
+     * was already used to broadcast, so this doesn't weaken the offline-signing
+     * posture. Stops once the tx reaches [CONFIRMATION_CAP]+ confirmations.
+     */
+    fun startConfirmationPolling() {
+        val result = _state.value as? AppState.Result ?: return
+        val txid = result.txid ?: return
+        if (result.broadcastStatus != BroadcastStatus.SUCCESS) return
+        if (confirmationJob?.isActive == true) return
+        val network = result.network
+        confirmationJob = viewModelScope.launch {
+            while (isActive) {
+                // check() suspends on a cancellation-aware HTTP call — no need to
+                // wrap it in withContext(IO), and leaving the screen cancels the
+                // in-flight request with the job.
+                val status = confirmationChecker.check(txid, network)
+                _state.update { state ->
+                    // Guard against a stale poller writing onto a newer result.
+                    if (state is AppState.Result && state.txid == txid) {
+                        state.copy(confirmationStatus = status)
+                    } else {
+                        state
+                    }
+                }
+                if (status is ConfirmationStatus.Confirmed && status.count >= CONFIRMATION_CAP) break
+                delay(confirmationPollIntervalMs)
+            }
+        }
+    }
+
+    fun stopConfirmationPolling() {
+        confirmationJob?.cancel()
+        confirmationJob = null
+    }
+
     fun cancelSigning() {
+        stopConfirmationPolling()
         val inboxId = currentSigningInboxId
         if (inboxId != null) {
             viewModelScope.launch { inboxRepository.updateStatus(inboxId, InboxStatus.PENDING) }
@@ -430,6 +487,7 @@ class SignerViewModel(
     }
 
     fun goHome() {
+        stopConfirmationPolling()
         val inboxId = currentSigningInboxId
         if (inboxId != null) {
             val currentState = _state.value

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.remotesigner.bridge.PythonBridge
 import com.remotesigner.bridge.SigningOrchestrator
+import com.remotesigner.broadcast.ConfirmationChecker
 import com.remotesigner.broadcast.TransactionBroadcaster
 import com.remotesigner.data.AppDatabase
 import com.remotesigner.data.ContactRepository
@@ -30,6 +31,7 @@ class SignerViewModelFactory(
             .readTimeout(10, TimeUnit.SECONDS)
             .build()
         val broadcaster = TransactionBroadcaster(broadcastClient)
+        val confirmationChecker = ConfirmationChecker(broadcastClient)
         return SignerViewModel(
             application = application,
             pythonBridge = pythonBridge,
@@ -39,6 +41,7 @@ class SignerViewModelFactory(
             trezorUsb = trezorUsb,
             keyManager = NostrKeyManager(application),
             broadcaster = broadcaster,
+            confirmationChecker = confirmationChecker,
         ) as T
     }
 }

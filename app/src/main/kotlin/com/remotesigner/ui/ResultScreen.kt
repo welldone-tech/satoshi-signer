@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.remotesigner.broadcast.CONFIRMATION_CAP
+import com.remotesigner.broadcast.ConfirmationStatus
 import com.remotesigner.broadcast.txidFromRawTx
 import com.remotesigner.ui.components.AppButton
 import com.remotesigner.ui.components.AppButtonVariant
@@ -90,10 +92,23 @@ private fun statusTextFor(state: AppState.Result, stage: ResultStage): String {
     return when {
         BroadcastStatus.isFailure(bs) -> "Broadcast failed"
         BroadcastStatus.isInFlight(bs) -> "Broadcasting…"
-        stage == ResultStage.SingleSigBroadcast -> "Broadcast"
+        // Once on the network, surface the live status the poller writes; until
+        // the first poll returns we keep the static "Broadcast" label.
+        stage == ResultStage.SingleSigBroadcast ->
+            state.confirmationStatus?.let { confirmationLabel(it) } ?: "Broadcast"
         stage == ResultStage.SingleSigSigned -> "Signed"
         else -> "Signed"
     }
+}
+
+private fun confirmationLabel(status: ConfirmationStatus): String = when (status) {
+    is ConfirmationStatus.InMempool -> "In mempool"
+    is ConfirmationStatus.Confirmed -> when {
+        status.count >= CONFIRMATION_CAP -> "$CONFIRMATION_CAP+ confirmations"
+        status.count == 1 -> "1 confirmation"
+        else -> "${status.count} confirmations"
+    }
+    is ConfirmationStatus.Unavailable -> "Status unavailable"
 }
 
 @Composable
@@ -209,7 +224,12 @@ private fun DetailsCard(state: AppState.Result, stage: ResultStage) {
         // and must not pick up the failure colour from a stale status.
         stage == ResultStage.MultisigPartial -> colors.text
         BroadcastStatus.isFailure(state.broadcastStatus) -> colors.bad
-        stage == ResultStage.SingleSigBroadcast -> colors.good
+        stage == ResultStage.SingleSigBroadcast -> when (state.confirmationStatus) {
+            is ConfirmationStatus.InMempool -> colors.warn
+            is ConfirmationStatus.Confirmed -> colors.good
+            is ConfirmationStatus.Unavailable -> colors.textDim
+            null -> colors.good
+        }
         else -> colors.text
     }
 
