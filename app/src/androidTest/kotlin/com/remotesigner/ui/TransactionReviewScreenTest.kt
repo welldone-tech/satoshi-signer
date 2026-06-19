@@ -136,6 +136,71 @@ class TransactionReviewScreenTest(private val darkTheme: Boolean) {
     }
 
     @Test
+    fun singleSigWithChange_flowLedger_groupsAndChangeCaption_render() {
+        setThemedContent {
+            TransactionReviewScreen(
+                state = TestFixtures.reviewStateSingleSigChange,
+                contacts = emptyList(),
+                onSign = {},
+                onCancel = {},
+                onSaveContact = { _, _, _ -> },
+            )
+        }
+        // Grouped, address-first ledger: subordinated inputs, external sends,
+        // wallet-owned returns. Group labels are mixed-case (distinct from the
+        // uppercase "SENDING" amount-hero eyebrow).
+        composeTestRule.onNodeWithText("From your wallet").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sending").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Returns to you").performScrollTo().assertIsDisplayed()
+        // Literal change shows the green "change · <path>" caption.
+        composeTestRule.onNodeWithText("change · m/84'/0'/0'/1/4").performScrollTo()
+            .assertIsDisplayed()
+        // The old flat-list labels are gone.
+        composeTestRule.onNodeWithText("Change (your wallet)").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Destination").assertDoesNotExist()
+    }
+
+    @Test
+    fun multiSend_numbersSendsSequentially() {
+        setThemedContent {
+            TransactionReviewScreen(
+                state = TestFixtures.reviewStateMultiSend,
+                contacts = emptyList(),
+                onSign = {},
+                onCancel = {},
+                onSaveContact = { _, _, _ -> },
+            )
+        }
+        // More than one external send -> "Sending · N" with sequential 1..N
+        // badges. Query the badges by their content description ("Send N") so
+        // the assertion targets the actual badge node, not any digit elsewhere.
+        composeTestRule.onNodeWithText("Sending · 3").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Send 1").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Send 2").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Send 3").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Returns to you").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun selfSend_showsYourWalletAndChangeCaptions() {
+        setThemedContent {
+            TransactionReviewScreen(
+                state = TestFixtures.reviewStateSelfSend,
+                contacts = emptyList(),
+                onSign = {},
+                onCancel = {},
+                onSaveContact = { _, _, _ -> },
+            )
+        }
+        // Two wallet-owned outputs: a self-send ("your wallet") and literal change.
+        composeTestRule.onNodeWithText("Returns to you · 2").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("your wallet · m/84'/0'/0'/0/9").performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText("change · m/84'/0'/0'/1/9").performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun noWarnings_showsTrezorVerifyReminder_notFalsePositive() {
         setThemedContent {
             TransactionReviewScreen(

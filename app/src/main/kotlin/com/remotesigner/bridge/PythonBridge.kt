@@ -44,11 +44,16 @@ class PythonBridge : PythonBridgeInterface {
             )
         }
         val outputs = (map["outputs"] as? List<Map<String, Any?>> ?: emptyList()).map { out ->
+            val isChange = out["is_change"] as? Boolean ?: false
             TxOutput(
                 address = out["address"]?.toString() ?: "unknown",
                 amount = (out["amount"] as? Number)?.toLong() ?: 0,
-                isChange = out["is_change"] as? Boolean ?: false,
+                isChange = isChange,
                 opReturn = out["op_return"]?.toString(),
+                // Owned (change or self). Fall back to isChange so change is
+                // always grouped internal even if a stale parser omits is_mine.
+                isMine = (out["is_mine"] as? Boolean) ?: isChange,
+                derivationPath = out["derivation_path"]?.toString(),
             )
         }
         val signers = (map["signers"] as? List<Map<String, Any?>> ?: emptyList()).map { s ->

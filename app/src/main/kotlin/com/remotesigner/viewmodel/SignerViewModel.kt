@@ -195,7 +195,15 @@ class SignerViewModel(
             currentPsbtBytes = bytes
             currentNetwork = result.network
 
-            val totalSent = result.outputs.filter { !it.isChange }.sumOf { it.amount }
+            // Exclude every wallet-owned output (literal change *and* self-sends),
+            // not just literal change — funds returning to the wallet aren't
+            // "sent". Matches the Review screen's "Returns to you" grouping.
+            // `|| it.isChange` enforces the isChange ⊆ isMine invariant here at
+            // the calculation boundary, so any producer that sets isChange
+            // without isMine still can't count change as sent.
+            val totalSent = result.outputs
+                .filter { !(it.isMine || it.isChange) }
+                .sumOf { it.amount }
             currentAmountSats = totalSent
             currentFeeSats = result.fee
             val signers = contactRepository.enrichSigners(result.signers)

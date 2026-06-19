@@ -45,6 +45,7 @@ Electrum requires a desktop computer to interact with hardware wallets. No exist
 
 - **Single-sig and multisig** PSBT support (P2WPKH, P2SH-P2WPKH, P2TR, P2WSH)
 - **Change output detection** via BIP32 derivation path matching
+- **Grouped, address-first transaction ledger** — the Review screen's Flow card groups outputs by who gets paid: external recipients under "Sending" (numbered 1..N in vout order to cross-check the Trezor's per-output prompts) and wallet-owned outputs under "Returns to you" (change + self-sends, with the derivation path shown), with inputs subordinated. Ownership and paths come from the PSBT's BIP32 derivations
 - **OP_RETURN display** — shows embedded text (e.g. memos) in the transaction preview
 - **Multisig status tracking** — shows which signers have signed (by fingerprint)
 - **Transaction broadcasting** to mempool.space / blockstream.info with retry and fallback

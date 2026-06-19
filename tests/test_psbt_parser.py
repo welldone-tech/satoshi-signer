@@ -1,7 +1,67 @@
 import base64
 import os
 import pytest
-from remotesigner.psbt_parser import parse_psbt, MAX_PSBT_SIZE
+from remotesigner.psbt_parser import (
+    parse_psbt,
+    format_derivation_path,
+    _classify_output,
+    MAX_PSBT_SIZE,
+)
+
+HARDENED = 0x80000000
+
+
+class _FakeDeriv:
+    def __init__(self, fingerprint, derivation):
+        self.fingerprint = fingerprint
+        self.derivation = derivation
+
+
+class _FakeOutScope:
+    def __init__(self, bip32=None, taproot=None):
+        self.bip32_derivations = bip32 or {}
+        self.taproot_bip32_derivations = taproot or {}
+
+
+class TestClassifyOutput:
+    FP = b"\x34\x42\x19\x3e"
+
+    def test_prefers_internal_chain_when_multiple_owned_derivations(self):
+        # External-chain derivation iterated first, change-chain second — the
+        # classifier must still report change (not depend on iteration order).
+        out = _FakeOutScope(bip32={
+            b"\x01": _FakeDeriv(self.FP, [84 | HARDENED, 0 | HARDENED, 0 | HARDENED, 0, 5]),
+            b"\x02": _FakeDeriv(self.FP, [84 | HARDENED, 0 | HARDENED, 0 | HARDENED, 1, 2]),
+        })
+        is_mine, is_change, path = _classify_output(out, {self.FP})
+        assert is_mine is True
+        assert is_change is True
+        assert path == "m/84'/0'/0'/1/2"
+
+    def test_external_chain_owned_is_mine_but_not_change(self):
+        out = _FakeOutScope(bip32={
+            b"\x01": _FakeDeriv(self.FP, [84 | HARDENED, 0 | HARDENED, 0 | HARDENED, 0, 5]),
+        })
+        assert _classify_output(out, {self.FP}) == (True, False, "m/84'/0'/0'/0/5")
+
+    def test_unowned_output_when_fingerprint_does_not_match(self):
+        out = _FakeOutScope(bip32={
+            b"\x01": _FakeDeriv(b"\xaa\xbb\xcc\xdd", [84 | HARDENED, 0 | HARDENED, 0 | HARDENED, 1, 0]),
+        })
+        assert _classify_output(out, {b"\x11\x22\x33\x44"}) == (False, False, None)
+
+
+class TestFormatDerivationPath:
+    def test_formats_hardened_and_unhardened(self):
+        path = [84 | HARDENED, 0 | HARDENED, 0 | HARDENED, 1, 4]
+        assert format_derivation_path(path) == "m/84'/0'/0'/1/4"
+
+    def test_external_chain_path(self):
+        path = [84 | HARDENED, 0 | HARDENED, 0 | HARDENED, 0, 3]
+        assert format_derivation_path(path) == "m/84'/0'/0'/0/3"
+
+    def test_empty_path_is_master(self):
+        assert format_derivation_path([]) == "m"
 
 PSBTS_DIR = os.path.join(os.path.dirname(__file__), "psbts")
 
@@ -43,6 +103,35 @@ class TestParsePsbt:
         assert result["outputs"][1]["is_change"] is True
         # Output 0 has no bip32 derivation so should NOT be change
         assert result["outputs"][0]["is_change"] is False
+
+    def test_change_output_is_mine_with_derivation_path(self):
+        """The change output is wallet-owned (fingerprint matches the inputs)
+        and surfaces its derivation path for display."""
+        psbt_bytes = base64.b64decode(TEST_PSBT_B64)
+        result = parse_psbt(psbt_bytes)
+        change = result["outputs"][1]
+        assert change["is_mine"] is True
+        assert change["is_change"] is True
+        assert "derivation_path" in change
+        assert change["derivation_path"].startswith("m/")
+        # Internal (change) chain — second-to-last element is 1.
+        assert "/1/" in change["derivation_path"]
+
+    def test_external_output_not_mine_and_has_no_path(self):
+        """An external recipient (no owned derivation) is not wallet-owned and
+        carries no derivation path."""
+        psbt_bytes = base64.b64decode(TEST_PSBT_B64)
+        result = parse_psbt(psbt_bytes)
+        ext = result["outputs"][0]
+        assert ext["is_mine"] is False
+        assert ext["is_change"] is False
+        assert "derivation_path" not in ext
+
+    def test_every_output_has_is_mine(self):
+        psbt_bytes = base64.b64decode(TEST_PSBT_B64)
+        result = parse_psbt(psbt_bytes)
+        for out in result["outputs"]:
+            assert isinstance(out["is_mine"], bool)
 
     def test_accepts_bytearray_input(self):
         """Regression: Chaquopy passes jarray('B'), not bytes. Ensure any
